@@ -12,6 +12,7 @@ Deploy QR Studio using **100% free services** - no credit card required!
 4. **Add secrets** in Render dashboard:
    - `SECRET_KEY`: Generate with `openssl rand -hex 32`
    - `ADMIN_TOKEN`: Generate with `openssl rand -hex 32`
+   - `WEBHOOK_LAB_INGEST_URL` (optional): the ingest URL of a [Webhook Lab](https://github.com/adam-olser/webhook-lab) source, `https://<host>/api/v1/ingest/<ingestKey>`. It is a secret. The backend then reports `qr.generated` and `abuse.ip_blocked` events (metadata only: style, size, cache hit, never the encoded URL or an IP address). Leave it empty to turn the hook off.
 
 **Note**: Services sleep after 15min inactivity (30-60s cold start)
 
