@@ -61,6 +61,11 @@ class Settings(BaseSettings):
     # Admin access
     ADMIN_TOKEN: str = "change-this-admin-token-in-production"
 
+    # Webhook Lab: where metadata events go. The URL is a secret (it contains the ingest key).
+    # Empty (default) turns the hook off.
+    WEBHOOK_LAB_INGEST_URL: str = ""
+    WEBHOOK_LAB_TIMEOUT: float = 3.0  # seconds
+
     # Storage (for future use)
     AWS_BUCKET: str = ""
     AWS_REGION: str = "us-east-1"

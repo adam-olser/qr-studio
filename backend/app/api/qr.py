@@ -30,6 +30,7 @@ from ..core.validators import (
 )
 from ..core.security import sanitize_input, FileUploadSecurity
 from ..core.cache import qr_cache
+from ..services.webhook_lab import emit
 
 
 router = APIRouter(tags=["qr"])
@@ -195,6 +196,7 @@ async def generate_qr(
 
         config_dict = asdict(config)
         cached_qr = await qr_cache.get_qr_code(config_dict, logo_hash)
+        cache_hit = bool(cached_qr)
 
         if cached_qr:
             logger.info(f"QR code served from cache, size: {len(cached_qr)} bytes")
@@ -210,6 +212,17 @@ async def generate_qr(
             # Cache the result
             await qr_cache.set_qr_code(config_dict, qr_bytes, logo_hash)
             logger.info(f"QR code generated and cached, size: {len(qr_bytes)} bytes")
+
+        # Metadata only: the encoded URL is user data and never leaves this service
+        emit(
+            "qr.generated",
+            {
+                "style": request.style,
+                "size": request.size,
+                "has_logo": logo_data is not None,
+                "cache_hit": cache_hit,
+            },
+        )
 
         # Return as streaming response
         return StreamingResponse(

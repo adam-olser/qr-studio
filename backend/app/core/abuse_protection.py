@@ -18,6 +18,7 @@ from starlette.responses import JSONResponse
 
 from .config import settings
 from .cache import cache_manager
+from ..services.webhook_lab import emit
 
 logger = logging.getLogger(__name__)
 
@@ -297,6 +298,8 @@ class AdvancedRateLimiter:
             logger.error(
                 f"IP {client_ip} blocked for {block_duration}s due to: {reason}"
             )
+            # The address is personal data: report the fact, not who
+            emit("abuse.ip_blocked", {"reason": reason, "duration_s": block_duration})
 
     def _calculate_block_duration(self, violation_count: int) -> int:
         """Calculate block duration based on violation count"""

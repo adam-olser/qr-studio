@@ -55,6 +55,9 @@ services:
         value: "change-this-admin-token-in-render-dashboard"
       - key: SECRET_KEY
         value: "change-this-secret-key-in-render-dashboard"
+      # Webhook Lab ingest URL (secret, contains the ingest key). Set it in the dashboard; empty = off.
+      - key: WEBHOOK_LAB_INGEST_URL
+        sync: false
 
   - type: redis
     name: qr-studio-redis
