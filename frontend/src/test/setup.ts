@@ -31,3 +31,10 @@ Object.defineProperty(global, "FileReader", {
     removeEventListener: vi.fn(),
   })),
 });
+
+// jsdom has no ResizeObserver; Radix sliders need one to mount
+global.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};

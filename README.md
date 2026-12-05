@@ -4,7 +4,7 @@ A modern, full-stack QR code generator with advanced styling capabilities and lo
 
 ## ✨ Features
 
-- 🎨 **Advanced Styling**: 6 module styles with custom colors and eye shapes
+- 🎨 **Advanced Styling**: 6 module styles, custom colors, and eyes with independent frame/ball shapes, roundness and color
 - 🖼️ **Logo Integration**: Upload and position logos with smart background handling
 - 🎯 **Quick Presets**: 6 built-in styles (Classic, Modern, Dots, Retro, Dark, Neon)
 - 📱 **Responsive Design**: Works seamlessly across all devices
@@ -56,6 +56,9 @@ See **[DEPLOYMENT.md](DEPLOYMENT.md)** for detailed instructions.
 curl -X POST "http://localhost:8000/api/v1/qr/generate-form" \
   -F "url=https://example.com" \
   -F "style=rounded" \
+  -F "eye_frame=rounded" \
+  -F "eye_ball=circle" \
+  -F "eye_color=#E11D48" \
   -F "dark_color=#000000" \
   -F "light_color=#FFFFFF" \
   -F "size=1024" \

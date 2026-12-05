@@ -54,7 +54,7 @@ export function URLInput({
   const getValidationIcon = () => {
     if (isValidating) {
       return (
-        <div className="animate-spin h-4 w-4 border-2 border-blue-500 border-t-transparent rounded-full" />
+        <div className="animate-spin h-4 w-4 border-2 border-muted-foreground border-t-transparent rounded-full" />
       );
     }
 
@@ -187,22 +187,22 @@ export function URLInput({
                   e.preventDefault(); // prevent input blur before click registers
                   handleExampleClick(example);
                 }}
-                className="text-left text-sm text-blue-600 hover:text-blue-800 hover:underline p-1 rounded transition-colors"
+                className="text-left text-sm font-mono text-muted-foreground hover:text-foreground hover:underline underline-offset-2 p-1 rounded transition-colors"
               >
                 {example}
               </button>
             ))}
           </div>
           <div className="mt-2 text-xs text-muted-foreground">
-            💡 You can encode any text, not just URLs! Try phone numbers, email
-            addresses, or plain text.
+            You can encode any text, not just URLs: phone numbers, email
+            addresses or plain text.
           </div>
         </div>
       )}
 
       {/* URL Info */}
       {value.trim() && validation?.valid && (
-        <div className="text-xs text-muted-foreground bg-blue-50 dark:bg-blue-950/30 p-2 rounded border border-blue-200 dark:border-blue-900">
+        <div className="text-xs text-muted-foreground">
           <div className="flex items-center gap-1">
             <Globe className="h-3 w-3" />
             <span>

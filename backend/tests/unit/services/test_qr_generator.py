@@ -6,9 +6,10 @@ import io
 from unittest.mock import patch, MagicMock
 import pytest
 from PIL import Image
+import qrcode
+from qrcode.constants import ERROR_CORRECT_Q
 
-from app.services.qr_generator import QRGeneratorService
-from app.models.qr_request import QRGenerationRequest
+from app.services.qr_generator import EYE_SHAPES, QRConfig, QRGeneratorService
 
 
 class TestQRGeneratorService:
@@ -67,7 +68,7 @@ class TestQRGeneratorService:
         ]
 
         for style in styles:
-            config = QRGenerationRequest(
+            config = QRConfig(
                 **{**sample_qr_config.__dict__, "style": style}
             )
             result = await qr_service.generate_qr_with_logo(config, None)
@@ -81,7 +82,7 @@ class TestQRGeneratorService:
         sizes = [256, 512, 1024, 2048]
 
         for size in sizes:
-            config = QRGenerationRequest(**{**sample_qr_config.__dict__, "size": size})
+            config = QRConfig(**{**sample_qr_config.__dict__, "size": size})
             result = await qr_service.generate_qr_with_logo(config, None)
 
             assert result is not None
@@ -95,7 +96,7 @@ class TestQRGeneratorService:
         ec_levels = ["L", "M", "Q", "H"]
 
         for ec_level in ec_levels:
-            config = QRGenerationRequest(
+            config = QRConfig(
                 **{**sample_qr_config.__dict__, "ec_level": ec_level}
             )
             result = await qr_service.generate_qr_with_logo(config, None)
@@ -103,18 +104,62 @@ class TestQRGeneratorService:
             assert result is not None
             assert isinstance(result, bytes)
 
-    async def test_generate_qr_different_eye_shapes(self, qr_service, sample_qr_config):
-        """Test QR generation with different eye shapes."""
-        eye_shapes = ["rect", "rounded", "circle"]
+    @pytest.mark.parametrize("frame", EYE_SHAPES)
+    @pytest.mark.parametrize("ball", EYE_SHAPES)
+    def test_eyes_keep_finder_proportions(self, qr_service, frame, ball):
+        """Every eye shape must keep the 1:1:3:1:1 line scanners lock onto,
+        in the eye color, with no leftover square corners from the library."""
+        config = QRConfig(
+            url="https://example.com",
+            size=660,
+            style="dots",
+            eye_frame=frame,
+            eye_ball=ball,
+            eye_radius=1.0,
+            eye_color="#ff0000",
+        )
+        img = qr_service._make_qr(config).convert("RGB")
 
-        for eye_shape in eye_shapes:
-            config = QRGenerationRequest(
-                **{**sample_qr_config.__dict__, "eye_shape": eye_shape}
-            )
-            result = await qr_service.generate_qr_with_logo(config, None)
+        qr = qrcode.QRCode(error_correction=ERROR_CORRECT_Q, border=config.border)
+        qr.add_data(config.url)
+        qr.make(fit=True)
+        m = config.size / (qr.modules_count + 2 * config.border)  # px per module
+        start = config.border  # top-left eye starts here, in modules
 
-            assert result is not None
-            assert isinstance(result, bytes)
+        def px(mx: float, my: float):
+            return img.getpixel((int(mx * m), int(my * m)))
+
+        red, white = (255, 0, 0), (255, 255, 255)
+        centre_line = [px(start + i + 0.5, start + 3.5) for i in range(7)]
+        assert centre_line == [red, white, red, red, red, white, red]
+
+        corner = px(start + 0.1, start + 0.1)
+        assert corner == (red if frame == "square" else white)
+
+    @pytest.mark.parametrize("size", [600, 637, 1000])
+    def test_contiguous_modules_have_no_seams(self, qr_service, size):
+        """Odd box sizes make the rounded drawer leave 1px gaps between modules."""
+        config = QRConfig(url="https://example.com", size=size, style="rounded")
+        img = qr_service._make_qr(config).convert("L")
+
+        qr = qrcode.QRCode(error_correction=ERROR_CORRECT_Q, border=config.border)
+        qr.add_data(config.url)
+        qr.make(fit=True)
+        m = size / (qr.modules_count + 2 * config.border)
+        # Top edge of the alignment pattern's dark 5x5 ring, mid-module height,
+        # from the middle of its first module to the middle of its last
+        top = config.border + qr.modules_count - 9
+        y = int((top + 0.5) * m)
+        edge = [img.getpixel((x, y)) for x in range(int((top + 0.5) * m), int((top + 4.5) * m))]
+        assert max(edge) < 60, f"seam: brightest pixel {max(edge)}"
+
+    async def test_rounded_corners_are_transparent_without_logo(self, qr_service):
+        config = QRConfig(url="https://example.com", size=400, qr_radius=40)
+        img = Image.open(
+            io.BytesIO(await qr_service.generate_qr_with_logo(config))
+        ).convert("RGBA")
+        assert img.getpixel((0, 0))[3] == 0
+        assert img.getpixel((200, 200))[3] == 255
 
     async def test_generate_qr_with_custom_colors(self, qr_service, sample_qr_config):
         """Test QR generation with custom colors."""
@@ -125,7 +170,7 @@ class TestQRGeneratorService:
         ]
 
         for dark_color, light_color in color_combinations:
-            config = QRGenerationRequest(
+            config = QRConfig(
                 **{
                     **sample_qr_config.__dict__,
                     "dark_color": dark_color,
@@ -170,7 +215,7 @@ class TestQRGeneratorService:
 
         results = []
         for level in compression_levels:
-            config = QRGenerationRequest(
+            config = QRConfig(
                 **{**sample_qr_config.__dict__, "compress_level": level}
             )
             result = await qr_service.generate_qr_with_logo(config, None)
@@ -185,7 +230,7 @@ class TestQRGeneratorService:
         quantize_values = [2, 16, 64, 256]
 
         for quantize in quantize_values:
-            config = QRGenerationRequest(
+            config = QRConfig(
                 **{**sample_qr_config.__dict__, "quantize_colors": quantize}
             )
             result = await qr_service.generate_qr_with_logo(config, None)
@@ -208,7 +253,7 @@ class TestQRGeneratorService:
     async def test_generate_qr_long_url(self, qr_service):
         """Test QR generation with very long URL."""
         long_url = "https://example.com/" + "a" * 1000
-        config = QRGenerationRequest(
+        config = QRConfig(
             url=long_url,
             size=512,
             style="square",
@@ -230,7 +275,7 @@ class TestQRGeneratorService:
         ]
 
         for url in special_urls:
-            config = QRGenerationRequest(
+            config = QRConfig(
                 url=url,
                 size=512,
                 style="square",

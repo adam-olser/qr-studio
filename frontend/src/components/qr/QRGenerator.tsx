@@ -1,11 +1,10 @@
 /**
  * QR Generator - Main Interface
  *
- * The primary component that orchestrates QR code generation with a modern,
- * intuitive interface for URL input, styling, logo upload, and preview.
+ * Orchestrates URL input, design controls, logo upload and the live preview.
  */
 
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback, useRef, type ReactNode } from "react";
 import {
   Card,
   CardContent,
@@ -25,9 +24,7 @@ import {
   QrCode,
   Palette,
   AlertCircle,
-  CheckCircle,
   Loader2 as Spinner,
-  Wand2 as Wand,
   X,
 } from "lucide-react";
 import { useQRGeneration } from "../../hooks/useQRGeneration";
@@ -61,7 +58,7 @@ export function QRGenerator() {
     setUrlValidation,
   } = useQRGeneration();
 
-  const [activeTab, setActiveTab] = useState("logo");
+  const [activeTab, setActiveTab] = useState("design");
   const [imgError, setImgError] = useState(false);
 
   // Backend wake-up detection (Render free tier cold starts)
@@ -140,33 +137,9 @@ export function QRGenerator() {
 
   // Auto-generate QR when URL is valid or config changes (with debouncing)
   useEffect(() => {
-    // Create a config hash to track changes (including logo)
-    const configHash = JSON.stringify({
-      url: config.url,
-      size: config.size,
-      border: config.border,
-      style: config.style,
-      dark_color: config.dark_color,
-      light_color: config.light_color,
-      ec_level: config.ec_level,
-      eye_radius: config.eye_radius,
-      eye_scale_x: config.eye_scale_x,
-      eye_scale_y: config.eye_scale_y,
-      eye_shape: config.eye_shape,
-      eye_style: config.eye_style,
-      logo_scale: config.logo_scale,
-      bg_padding: config.bg_padding,
-      bg_radius: config.bg_radius,
-      qr_radius: config.qr_radius,
-      compress_level: config.compress_level,
-      quantize_colors: config.quantize_colors,
-      logoFile: logoFile?.name || null, // Include logo file name
-    });
-
-    // Check if we've already generated for this exact config
-    if (configHash === lastGeneratedConfigRef.current) {
-      return;
-    }
+    // Every config field affects the image, so hash the whole thing
+    const configHash = JSON.stringify({ ...config, logo: logoFile?.name ?? null });
+    if (configHash === lastGeneratedConfigRef.current) return;
 
     if (config.url.trim() && urlValidation?.valid && !isGenerating && !error) {
       const timer = setTimeout(() => {
@@ -174,34 +147,9 @@ export function QRGenerator() {
         generateQR();
       }, 800); // Longer delay to avoid too frequent generations
 
-      return () => {
-        clearTimeout(timer);
-      };
+      return () => clearTimeout(timer);
     }
-  }, [
-    config.url,
-    config.size,
-    config.border,
-    config.style,
-    config.dark_color,
-    config.light_color,
-    config.ec_level,
-    config.eye_radius,
-    config.eye_scale_x,
-    config.eye_scale_y,
-    config.eye_shape,
-    config.eye_style,
-    config.logo_scale,
-    config.bg_padding,
-    config.bg_radius,
-    config.qr_radius,
-    config.compress_level,
-    config.quantize_colors,
-    logoFile, // Include logo file changes
-    urlValidation?.valid,
-    isGenerating,
-    error,
-  ]); // Include all config properties that affect QR generation
+  }, [config, logoFile, urlValidation?.valid, isGenerating, error]);
 
   const handleQuickPreset = (presetName: string) => {
     // Clear the config hash to ensure regeneration with new preset
@@ -245,78 +193,65 @@ export function QRGenerator() {
   );
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50 dark:from-slate-950 dark:via-background dark:to-slate-950">
+    <div className="min-h-screen">
       {/* Error toast */}
       {error && (
-        <div className="fixed top-4 right-4 z-50 max-w-sm w-full bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-xl shadow-lg p-4 flex items-start gap-3 animate-in slide-in-from-top-2 duration-300">
-          <div className="p-1.5 bg-red-100 dark:bg-red-900/50 rounded-lg shrink-0">
-            <AlertCircle className="h-4 w-4 text-red-600 dark:text-red-400" />
-          </div>
+        <div
+          role="alert"
+          className="fixed top-4 right-4 z-50 max-w-sm w-full bg-card border border-destructive/40 rounded-lg shadow-md p-4 flex items-start gap-3 animate-in slide-in-from-top-2 duration-200"
+        >
+          <AlertCircle className="h-4 w-4 mt-0.5 shrink-0 text-destructive" />
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-red-900 dark:text-red-200">Generation Failed</p>
-            <p className="text-sm text-red-700 dark:text-red-300 mt-0.5">{error}</p>
+            <p className="text-sm font-medium">Generation failed</p>
+            <p className="text-sm text-muted-foreground mt-0.5">{error}</p>
           </div>
           <button
             onClick={clearError}
-            className="shrink-0 text-red-400 hover:text-red-600 dark:hover:text-red-300 transition-colors"
+            aria-label="Dismiss error"
+            className="shrink-0 text-muted-foreground hover:text-foreground transition-colors"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
       )}
-      <div className="w-full max-w-7xl mx-auto p-4 space-y-8">
-        {/* Header */}
-        <div className="relative text-center space-y-3 pt-6 pb-6">
-          <div className="absolute right-0 top-6">
-            <ThemeToggle />
-          </div>
-          <div className="flex items-center justify-center gap-3 mb-2">
-            <div className="relative">
-              <QrCode className="h-8 w-8 text-blue-600" />
-              <div className="absolute -top-1 -right-1 h-2 w-2 bg-purple-500 rounded-full animate-pulse" />
-            </div>
-            <h1 className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
-              QR Studio
-            </h1>
-          </div>
-          <p className="text-base text-muted-foreground max-w-xl mx-auto">
-            Create QR codes with custom styling, logos, and advanced features.
-          </p>
-        </div>
 
+      <header className="border-b bg-card">
+        <div className="mx-auto max-w-6xl px-4 h-14 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <QrCode className="h-5 w-5" aria-hidden="true" />
+            <h1 className="text-base font-semibold tracking-tight">QR Studio</h1>
+          </div>
+          <ThemeToggle />
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl px-4 py-8 space-y-6">
         {/* Backend wake-up banner */}
         {backendWaking && (
-          <div className="flex items-start gap-3 px-4 py-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 rounded-xl text-sm text-amber-800 dark:text-amber-300">
-            <Spinner className="h-4 w-4 mt-0.5 shrink-0 animate-spin text-amber-500" />
-            <div>
-              <span className="font-medium">Service is waking up</span>
-              <span className="text-amber-700 dark:text-amber-400">
-                {" — "}the backend is hosted on Render's free tier and may take up to 60 seconds to start after being idle. Hang tight, your request will go through automatically once it's ready.
+          <div className="flex items-start gap-3 px-4 py-3 border rounded-lg bg-card text-sm">
+            <Spinner className="h-4 w-4 mt-0.5 shrink-0 animate-spin text-muted-foreground" />
+            <p>
+              <span className="font-medium">Service is waking up.</span>{" "}
+              <span className="text-muted-foreground">
+                The backend runs on Render's free tier and can take up to 60
+                seconds to start after being idle. Your request will go through
+                once it's ready.
               </span>
-            </div>
+            </p>
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          {/* Left Panel - Configuration */}
-          <div className="space-y-6 lg:pr-4">
-            {/* URL Input - First Step */}
-            <Card className="border-0 shadow-lg bg-white/80 dark:bg-card/80 backdrop-blur-sm hover:shadow-xl transition-all duration-300">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] gap-8 items-start">
+          {/* Left: configuration */}
+          <div className="space-y-6 min-w-0">
+            <Card>
               <CardHeader className="pb-4">
-                <CardTitle className="text-xl flex items-center gap-3">
-                  <div className="p-2 bg-blue-100 dark:bg-blue-900/40 rounded-lg">
-                    <QrCode className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-                  </div>
-                  URL or Text
-                  <span className="ml-auto text-xs bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 px-2 py-1 rounded-full font-medium">
-                    Step 1
-                  </span>
-                </CardTitle>
-                <CardDescription className="text-base">
-                  Enter the URL or text you want to encode in the QR code
+                <CardTitle className="text-sm font-semibold">Content</CardTitle>
+                <CardDescription>
+                  The URL or text to encode.
                 </CardDescription>
               </CardHeader>
-              <CardContent>
+              <CardContent className="space-y-6">
                 <URLInput
                   value={config.url}
                   onChange={handleUrlChange}
@@ -324,86 +259,60 @@ export function QRGenerator() {
                   isValidating={isValidatingUrl}
                   disabled={isGenerating}
                 />
+
+                {Object.keys(availablePresets).length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-xs text-muted-foreground">Presets</p>
+                    <div className="flex flex-wrap gap-2">
+                      {Object.entries(availablePresets).map(([key, preset]) => (
+                        <Button
+                          key={key}
+                          variant={selectedPreset === key ? "default" : "outline"}
+                          size="sm"
+                          aria-pressed={selectedPreset === key}
+                          onClick={() => handleQuickPreset(key)}
+                          disabled={presetsLoading}
+                          className="gap-2"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="h-3 w-3 rounded-full border border-border"
+                            style={{
+                              background: `linear-gradient(135deg, ${preset.config.dark_color} 50%, ${preset.config.light_color} 50%)`,
+                            }}
+                          />
+                          {preset.name}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </CardContent>
             </Card>
 
-            {/* Quick Presets */}
-            {Object.keys(availablePresets).length > 0 && (
-              <Card className="border-0 shadow-lg bg-white/80 dark:bg-card/80 backdrop-blur-sm hover:shadow-xl transition-all duration-300">
-                <CardHeader className="pb-4">
-                  <CardTitle className="text-xl flex items-center gap-3">
-                    <div className="p-2 bg-purple-100 dark:bg-purple-900/40 rounded-lg">
-                      <Wand className="h-5 w-5 text-purple-600 dark:text-purple-400" />
-                    </div>
-                    Quick Presets
-                    <span className="ml-auto text-xs bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300 px-2 py-1 rounded-full font-medium">
-                      Step 2
-                    </span>
-                  </CardTitle>
-                  <CardDescription className="text-base">
-                    Choose a preset style or customize below
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    {Object.entries(availablePresets).map(([key, preset]) => (
-                      <Button
-                        key={key}
-                        variant={selectedPreset === key ? "default" : "outline"}
-                        size="sm"
-                        onClick={() => handleQuickPreset(key)}
-                        disabled={presetsLoading}
-                        className={`relative overflow-hidden transition-all duration-200 ${
-                          selectedPreset === key
-                            ? "bg-gradient-to-r from-blue-600 to-purple-600 text-white shadow-lg scale-105"
-                            : "hover:bg-blue-50 dark:hover:bg-blue-950/30 hover:border-blue-300 hover:scale-105"
-                        }`}
-                      >
-                        {preset.name}
-                        {selectedPreset === key && (
-                          <div className="absolute inset-0 bg-white/20 animate-pulse" />
-                        )}
-                      </Button>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-
-            {/* Advanced Configuration Tabs */}
             <Tabs value={activeTab} onValueChange={setActiveTab}>
-              <TabsList className="grid w-full grid-cols-2 bg-white/80 dark:bg-card/80 backdrop-blur-sm border-0 shadow-lg h-12">
-                <TabsTrigger
-                  value="logo"
-                  className="flex items-center gap-2 data-[state=active]:bg-gradient-to-r data-[state=active]:from-blue-600 data-[state=active]:to-purple-600 data-[state=active]:text-white transition-all duration-200"
-                >
-                  <ImageIcon className="h-4 w-4" />
-                  <span className="hidden sm:inline">Logo</span>
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="design" className="gap-2">
+                  <Palette className="h-4 w-4" aria-hidden="true" />
+                  Design
                 </TabsTrigger>
-                <TabsTrigger
-                  value="style"
-                  className="flex items-center gap-2 data-[state=active]:bg-gradient-to-r data-[state=active]:from-blue-600 data-[state=active]:to-purple-600 data-[state=active]:text-white transition-all duration-200"
-                >
-                  <Palette className="h-4 w-4" />
-                  <span className="hidden sm:inline">Advanced</span>
+                <TabsTrigger value="logo" className="gap-2">
+                  <ImageIcon className="h-4 w-4" aria-hidden="true" />
+                  Logo
                 </TabsTrigger>
               </TabsList>
 
-              {/* Logo Upload Tab */}
-              <TabsContent value="logo" className="space-y-4 mt-6">
-                <Card className="border-0 shadow-lg bg-white/80 dark:bg-card/80 backdrop-blur-sm hover:shadow-xl transition-all duration-300">
-                  <CardHeader className="pb-4">
-                    <CardTitle className="text-xl flex items-center gap-3">
-                      <div className="p-2 bg-green-100 dark:bg-green-900/40 rounded-lg">
-                        <ImageIcon className="h-5 w-5 text-green-600 dark:text-green-400" />
-                      </div>
-                      Logo Upload
-                    </CardTitle>
-                    <CardDescription className="text-base">
-                      Add your logo to the center of the QR code (optional)
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
+              <TabsContent value="design" className="mt-4">
+                <StyleControls
+                  config={config}
+                  onConfigChange={updateConfig}
+                  disabled={isGenerating}
+                />
+              </TabsContent>
+
+              <TabsContent value="logo" className="mt-4">
+                <Card>
+                  <CardContent className="p-6">
                     <LogoUpload
                       logoFile={logoFile}
                       logoPreview={logoPreview}
@@ -425,181 +334,116 @@ export function QRGenerator() {
                   </CardContent>
                 </Card>
               </TabsContent>
-
-              {/* Style Tab */}
-              <TabsContent value="style" className="space-y-4 mt-6">
-                <StyleControls
-                  config={config}
-                  onConfigChange={updateConfig}
-                  disabled={isGenerating}
-                />
-              </TabsContent>
             </Tabs>
-
-            {/* Action Buttons */}
-            <div className="flex gap-3">
-              <Button
-                onClick={generateQR}
-                disabled={!canGenerate}
-                className="flex-1 h-12 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white shadow-lg hover:shadow-xl transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                size="lg"
-              >
-                {isGenerating ? (
-                  <div className="flex items-center gap-2">
-                    <div className="animate-spin h-5 w-5 border-2 border-white border-t-transparent rounded-full" />
-                    <span className="font-medium">Generating...</span>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-2">
-                    <QrCode className="h-5 w-5" />
-                    <span className="font-medium">Generate QR Code</span>
-                  </div>
-                )}
-              </Button>
-
-              <Button
-                variant="outline"
-                onClick={handleReset}
-                disabled={isGenerating}
-                size="lg"
-                className="h-12 px-4 border-input hover:bg-accent hover:border-gray-400 dark:hover:border-input transition-all duration-200"
-              >
-                <RotateCcw className="h-5 w-5" />
-              </Button>
-            </div>
-
           </div>
 
-          {/* Right Panel - Preview */}
-          <div className="space-y-6 lg:sticky lg:top-8 lg:self-start">
-            <Card className="border-0 shadow-xl bg-white/80 dark:bg-card/80 backdrop-blur-sm">
-              <CardHeader className="pb-4">
-                <CardTitle className="text-xl flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 bg-blue-100 dark:bg-blue-900/40 rounded-lg">
-                      <QrCode className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-                    </div>
-                    <span>QR Code Preview</span>
+          {/* Right: preview */}
+          <div className="lg:sticky lg:top-8 space-y-4">
+            <Card className="overflow-hidden">
+              <div className="aspect-square bg-muted/50 flex items-center justify-center p-8 border-b">
+                {isGenerating && !previewUrl ? (
+                  <div className="text-center space-y-3">
+                    <Spinner className="h-6 w-6 animate-spin mx-auto text-muted-foreground" />
+                    <p className="text-sm text-muted-foreground">
+                      Generating QR code...
+                    </p>
                   </div>
-                  {previewUrl && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={handleDownload}
-                      disabled={isGenerating}
-                      className="bg-green-50 dark:bg-green-950/30 border-green-300 dark:border-green-800 hover:bg-green-100 dark:hover:bg-green-900/40 hover:border-green-400 text-green-700 dark:text-green-400 shadow-sm transition-all duration-200"
-                    >
-                      <Download className="h-4 w-4 mr-2" />
-                      Download
-                    </Button>
-                  )}
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="aspect-square bg-gradient-to-br from-gray-50 to-gray-100 dark:from-muted dark:to-muted/50 rounded-xl border-2 border-dashed border-gray-300 dark:border-muted-foreground/30 flex items-center justify-center relative overflow-hidden">
-                  {isGenerating ? (
-                    <div className="text-center">
-                      <div className="relative">
-                        <div className="animate-spin h-12 w-12 border-3 border-blue-200 dark:border-blue-900 border-t-blue-600 dark:border-t-blue-400 rounded-full mx-auto mb-4" />
-                        <div className="absolute inset-0 animate-ping h-12 w-12 border border-blue-300 dark:border-blue-700 rounded-full mx-auto opacity-20" />
-                      </div>
-                      <p className="text-base font-medium text-foreground mb-1">
-                        Generating QR code...
-                      </p>
-                      <p className="text-sm text-muted-foreground">
-                        This usually takes just a moment
-                      </p>
-                    </div>
-                  ) : error && !previewUrl ? (
-                    <div className="text-center">
-                      <div className="p-3 bg-red-100 dark:bg-red-950/40 rounded-full inline-flex mb-4">
-                        <AlertCircle className="h-10 w-10 text-red-500 dark:text-red-400" />
-                      </div>
-                      <p className="text-base font-medium text-foreground mb-1">
-                        Generation Failed
-                      </p>
-                      <p className="text-sm text-muted-foreground">{error}</p>
-                    </div>
-                  ) : previewUrl ? (
-                    <div className="p-6 w-full">
-                      <div className="relative group">
-                        {imgError ? (
-                          <div className="text-center py-8">
-                            <div className="p-3 bg-red-100 dark:bg-red-950/40 rounded-full inline-flex mb-4">
-                              <AlertCircle className="h-10 w-10 text-red-500 dark:text-red-400" />
-                            </div>
-                            <p className="text-base font-medium text-foreground mb-1">Preview Unavailable</p>
-                            <p className="text-sm text-muted-foreground">The QR image could not be displayed</p>
-                          </div>
-                        ) : (
-                          <img
-                            src={previewUrl}
-                            alt="QR Code Preview"
-                            onError={() => setImgError(true)}
-                            className="w-full h-full object-contain rounded-lg shadow-lg group-hover:scale-105 transition-transform duration-200"
-                          />
-                        )}
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200 rounded-lg" />
-                      </div>
-                    </div>
-                  ) : config.url.trim() ? (
-                    <div className="text-center">
-                      <div className="relative mb-4">
-                        <QrCode className="h-12 w-12 text-muted-foreground mx-auto" />
-                        <div className="absolute -top-1 -right-1 h-3 w-3 bg-blue-500 rounded-full animate-pulse" />
-                      </div>
-                      <p className="text-base font-medium text-foreground mb-1">
-                        {urlValidation?.valid
-                          ? "Ready to Generate!"
-                          : "Enter a valid URL"}
-                      </p>
-                      <p className="text-sm text-muted-foreground">
-                        {urlValidation?.valid
-                          ? "Click the generate button to create your QR code"
-                          : "We'll validate your URL automatically"}
-                      </p>
-                    </div>
+                ) : error && !previewUrl ? (
+                  <EmptyState
+                    title="Generation failed"
+                    body={error}
+                    icon={<AlertCircle className="h-8 w-8 text-destructive" />}
+                  />
+                ) : previewUrl ? (
+                  imgError ? (
+                    <EmptyState
+                      title="Preview unavailable"
+                      body="The QR image could not be displayed"
+                      icon={<AlertCircle className="h-8 w-8 text-destructive" />}
+                    />
                   ) : (
-                    <div className="text-center">
-                      <QrCode className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                      <p className="text-base font-medium text-foreground mb-1">
-                        Start by entering a URL
-                      </p>
-                      <p className="text-sm text-muted-foreground">
-                        Your QR code preview will appear here
-                      </p>
-                    </div>
-                  )}
-                </div>
-
-                {/* QR Info */}
-                {previewUrl && (
-                  <div className="mt-6 p-4 bg-gradient-to-r from-green-50 to-blue-50 dark:from-green-950/30 dark:to-blue-950/30 rounded-xl border border-green-200 dark:border-green-900">
-                    <div className="flex items-center gap-2 text-sm text-green-800 dark:text-green-300 mb-2">
-                      <CheckCircle className="h-4 w-4" />
-                      <span className="font-medium">
-                        QR code generated successfully!
-                      </span>
-                    </div>
-                    <div className="text-xs text-green-700 dark:text-green-400 space-y-1">
-                      <p>
-                        Size: {config.size}×{config.size}px • Style:{" "}
-                        {config.style} • Error Correction: {config.ec_level}
-                      </p>
-                      {logoFile && (
-                        <p>
-                          Logo: {logoFile.name} (
-                          {Math.round(config.logo_scale * 100)}% scale)
-                        </p>
-                      )}
-                    </div>
-                  </div>
+                    <img
+                      src={previewUrl}
+                      alt="QR Code Preview"
+                      onError={() => setImgError(true)}
+                      className={`w-full h-full object-contain transition-opacity ${
+                        isGenerating ? "opacity-40" : ""
+                      }`}
+                    />
+                  )
+                ) : config.url.trim() ? (
+                  <EmptyState
+                    title={
+                      urlValidation?.valid ? "Ready to generate" : "Enter a valid URL"
+                    }
+                    body={
+                      urlValidation?.valid
+                        ? "Your QR code will appear here in a moment"
+                        : "We'll validate your URL automatically"
+                    }
+                  />
+                ) : (
+                  <EmptyState
+                    title="Start by entering a URL"
+                    body="Your QR code preview will appear here"
+                  />
                 )}
-              </CardContent>
+              </div>
+
+              <div className="p-4 space-y-3">
+                <p className="text-xs font-mono text-muted-foreground">
+                  {config.size}×{config.size} px · {config.style} · EC {config.ec_level}
+                  {logoFile && ` · logo ${Math.round(config.logo_scale * 100)}%`}
+                </p>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    onClick={handleReset}
+                    disabled={isGenerating}
+                    aria-label="Reset settings"
+                    title="Reset settings"
+                  >
+                    <RotateCcw className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    onClick={handleDownload}
+                    disabled={!previewUrl || isGenerating}
+                    className="flex-1"
+                  >
+                    <Download className="h-4 w-4 mr-2" />
+                    Download PNG
+                  </Button>
+                </div>
+              </div>
             </Card>
+
+            {canGenerate && (!previewUrl || error) && (
+              <Button onClick={generateQR} variant="outline" className="w-full">
+                Generate now
+              </Button>
+            )}
           </div>
         </div>
-      </div>
+      </main>
+    </div>
+  );
+}
+
+function EmptyState({
+  title,
+  body,
+  icon = <QrCode className="h-8 w-8 text-muted-foreground" />,
+}: {
+  title: string;
+  body: string;
+  icon?: ReactNode;
+}) {
+  return (
+    <div className="text-center space-y-2 max-w-xs">
+      <div className="flex justify-center">{icon}</div>
+      <p className="text-sm font-medium">{title}</p>
+      <p className="text-sm text-muted-foreground">{body}</p>
     </div>
   );
 }
