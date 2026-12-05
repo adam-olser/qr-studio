@@ -62,6 +62,7 @@ curl -X POST "http://localhost:8000/api/v1/qr/generate-form" \
   -F "dark_color=#000000" \
   -F "light_color=#FFFFFF" \
   -F "size=1024" \
+  -F "format=svg" \
   -F "logo=@logo.png"
 ```
 

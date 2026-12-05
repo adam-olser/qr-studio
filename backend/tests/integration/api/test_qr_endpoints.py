@@ -215,6 +215,37 @@ class TestQRPresetsEndpoint:
         assert presets == cached_presets["presets"]
 
 
+class TestSvgFormat:
+    URL = "https://example.com"
+
+    def test_svg_is_served_as_a_vector_download(self, test_client: TestClient):
+        response = test_client.post(
+            "/api/v1/qr/generate-form", data={"url": self.URL, "format": "svg", "size": "512"}
+        )
+        assert response.status_code == 200
+        assert response.headers["content-type"] == "image/svg+xml"
+        assert response.headers["content-disposition"].endswith("512x512.svg")
+        assert response.content.startswith(b"<svg")
+
+    def test_png_stays_the_default(self, test_client: TestClient):
+        response = test_client.post("/api/v1/qr/generate-form", data={"url": self.URL})
+        assert response.headers["content-type"] == "image/png"
+
+    def test_unknown_format_is_422(self, test_client: TestClient):
+        response = test_client.post(
+            "/api/v1/qr/generate-form", data={"url": self.URL, "format": "gif"}
+        )
+        assert response.status_code == 422
+
+    def test_oversized_payload_is_422_not_500(self, test_client: TestClient):
+        response = test_client.post(
+            "/api/v1/qr/generate-form",
+            data={"url": self.URL + "/" + "a" * 1500, "ec_level": "H"},
+        )
+        assert response.status_code == 422
+        assert "Too much data" in response.json()["message"]
+
+
 class TestPresetThumbnail:
     def test_thumbnail_is_a_png(self, test_client: TestClient):
         response = test_client.get("/api/v1/qr/presets/modern/thumbnail")

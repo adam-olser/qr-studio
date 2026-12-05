@@ -29,6 +29,9 @@ from qrcode.image.styles.moduledrawers import (
     HorizontalBarsDrawer,
 )
 
+from ..core.exceptions import ValidationError
+from .qr_svg import render_svg
+
 EYE_SHAPES = ("square", "rounded", "circle")
 
 # Eyes are drawn this many times larger and downsampled, so curves are smooth.
@@ -64,8 +67,9 @@ class QRConfig:
     bg_radius: int = 28
 
     # Output settings
+    format: str = "png"  # png, svg
     qr_radius: int = 0  # outer corner radius in px; corners become transparent
-    compress_level: int = 9
+    compress_level: int = 6
     quantize_colors: int = 64
 
 
@@ -95,8 +99,44 @@ class QRGeneratorService:
         """Generate a PNG QR code; rendering is CPU-bound so it runs off the event loop."""
         try:
             return await asyncio.to_thread(self._render, config, logo_data)
+        except ValidationError:
+            raise  # the caller's input, not a rendering failure
         except Exception as e:
             raise ValueError(f"QR generation failed: {str(e)}")
+
+    async def generate_svg(
+        self, config: QRConfig, logo_data: Optional[bytes] = None
+    ) -> bytes:
+        """Generate the same code as a vector SVG document."""
+        try:
+            return await asyncio.to_thread(self._render_svg, config, logo_data)
+        except ValidationError:
+            raise
+        except Exception as e:
+            raise ValueError(f"QR generation failed: {str(e)}")
+
+    def _render_svg(self, config: QRConfig, logo_data: Optional[bytes]) -> bytes:
+        qr = self._encode(config)
+        logo = self._load_logo_from_bytes(logo_data) if logo_data else None
+        return render_svg(qr, config, logo).encode("utf-8")
+
+    def _encode(self, config: QRConfig) -> qrcode.QRCode:
+        """Fit the payload into the smallest version, or say it can't fit."""
+        qr = qrcode.QRCode(
+            version=None,
+            error_correction=self._error_correction_levels[config.ec_level],
+            border=config.border,
+        )
+        qr.add_data(config.url)
+        try:
+            qr.make(fit=True)
+        except ValueError:
+            raise ValidationError(
+                "Too much data for a QR code at this error-correction level. "
+                "Shorten the text or lower the error correction.",
+                field="url",
+            )
+        return qr
 
     def _render(self, config: QRConfig, logo_data: Optional[bytes]) -> bytes:
         img = self._make_qr(config)
@@ -108,13 +148,7 @@ class QRGeneratorService:
 
     def _make_qr(self, config: QRConfig) -> Image.Image:
         """Create the base QR code with custom styling"""
-        qr = qrcode.QRCode(
-            version=None,
-            error_correction=self._error_correction_levels[config.ec_level],
-            border=config.border,
-        )
-        qr.add_data(config.url)
-        qr.make(fit=True)
+        qr = self._encode(config)
 
         # Render at (or just above) the target size and downsample once: even
         # module widths and smooth curves, instead of upscaling 10px modules.

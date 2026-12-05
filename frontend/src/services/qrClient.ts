@@ -227,7 +227,7 @@ class QRApiClient {
       link.href = url;
       link.download =
         filename ||
-        `qr_code_${request.size || 1024}x${request.size || 1024}.png`;
+        `qr_code_${request.size || 1024}x${request.size || 1024}.${request.format ?? "png"}`;
 
       // Trigger download
       document.body.appendChild(link);

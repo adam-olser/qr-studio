@@ -11,8 +11,10 @@ import {
   QRPresets,
   URLValidationResponse,
   DEFAULT_QR_CONFIG,
+  OutputFormat,
 } from "../types/qr";
 import { qrClient } from "../services/qrClient";
+import { previewRequest } from "../lib/previewRequest";
 
 interface UseQRGenerationState {
   // Configuration
@@ -54,7 +56,7 @@ interface UseQRGenerationActions {
 
   // Generation
   generateQR: () => Promise<void>;
-  downloadQR: (filename?: string) => Promise<void>;
+  downloadQR: (filename?: string, format?: OutputFormat) => Promise<void>;
   regenerateQR: () => Promise<void>;
 
   // URL validation
@@ -207,8 +209,10 @@ export function useQRGeneration(
         previewUrlRef.current = null;
       }
 
-      const request: QRGenerationRequest = { ...config };
-      const blob = await qrClient.generateQR(request, logoFile || undefined);
+      const blob = await qrClient.generateQR(
+        previewRequest(config),
+        logoFile || undefined
+      );
 
       setLastGeneratedBlob(blob);
 
@@ -231,7 +235,7 @@ export function useQRGeneration(
   }, [generateQR]);
 
   const downloadQR = useCallback(
-    async (filename?: string) => {
+    async (filename?: string, format: OutputFormat = "png") => {
       if (!config.url.trim()) {
         setError("Please enter a URL to generate QR code");
         return;
@@ -243,7 +247,7 @@ export function useQRGeneration(
         }
         isGeneratingRef.current = true;
         setIsGenerating(true);
-        const request: QRGenerationRequest = { ...config };
+        const request: QRGenerationRequest = { ...config, format };
         await qrClient.downloadQR(request, logoFile || undefined, filename);
       } catch (err) {
         const errorMessage =

@@ -41,6 +41,8 @@ export type QRStyle =
 
 export type ErrorCorrectionLevel = "L" | "M" | "Q" | "H";
 
+export type OutputFormat = "png" | "svg";
+
 export type EyeShape = "square" | "rounded" | "circle";
 
 export interface QRPreset {
@@ -71,6 +73,7 @@ export interface QRGenerationRequest {
   qr_radius?: number;
   compress_level?: number;
   quantize_colors?: number;
+  format?: OutputFormat;
 }
 
 export interface QRGenerationResponse {
@@ -166,6 +169,6 @@ export const DEFAULT_QR_CONFIG: QRConfig = {
   bg_padding: 20,
   bg_radius: 28,
   qr_radius: 0,
-  compress_level: 9,
+  compress_level: 6,
   quantize_colors: 64,
 };

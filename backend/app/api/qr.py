@@ -18,6 +18,7 @@ from ..core.exceptions import (
     FileUploadException,
     FileProcessingError,
     QRGenerationException,
+    ValidationError,
 )
 from ..core.validators import (
     validate_url,
@@ -64,7 +65,8 @@ class QRGenerationRequest(BaseModel):
     bg_padding: int = Field(20, description="Background padding", ge=0, le=100)
     bg_radius: int = Field(28, description="Background corner radius", ge=0, le=100)
     qr_radius: int = Field(0, description="Outer corner radius in px", ge=0, le=100)
-    compress_level: int = Field(9, description="PNG compression level", ge=0, le=9)
+    compress_level: int = Field(6, description="PNG compression level", ge=0, le=9)
+    format: str = Field("png", description="Output format: png or svg")
     quantize_colors: int = Field(64, description="Color quantization", ge=2, le=256)
 
     @field_validator("url")
@@ -90,6 +92,11 @@ class QRGenerationRequest(BaseModel):
             "bars-horizontal",
         ]
         return validate_enum_choice(v, "style", valid_styles)
+
+    @field_validator("format")
+    @classmethod
+    def validate_format_field(cls, v: str) -> str:
+        return validate_enum_choice(v, "format", ["png", "svg"])
 
     @field_validator("ec_level")
     @classmethod
@@ -193,7 +200,12 @@ async def generate_qr(
         else:
             # Generate QR code
             logger.debug("Starting QR code generation")
-            qr_bytes = await qr_service.generate_qr_with_logo(config, logo_data)
+            render = (
+                qr_service.generate_svg
+                if config.format == "svg"
+                else qr_service.generate_qr_with_logo
+            )
+            qr_bytes = await render(config, logo_data)
 
             if not qr_bytes:
                 raise QRGenerationException("QR code generation returned empty result")
@@ -216,9 +228,9 @@ async def generate_qr(
         # Return as streaming response
         return StreamingResponse(
             io.BytesIO(qr_bytes),
-            media_type="image/png",
+            media_type="image/svg+xml" if config.format == "svg" else "image/png",
             headers={
-                "Content-Disposition": f"attachment; filename=qr_code_{request.size}x{request.size}.png",
+                "Content-Disposition": f"attachment; filename=qr_code_{request.size}x{request.size}.{config.format}",
                 "Cache-Control": "no-cache, no-store, must-revalidate",
                 "Pragma": "no-cache",
                 "Expires": "0",
@@ -228,7 +240,7 @@ async def generate_qr(
     except QRGenerationException as e:
         _report_failure(e, request)
         raise
-    except (BadRequestException, FileUploadException):
+    except (BadRequestException, FileUploadException, ValidationError):
         # The caller's mistake, not ours: re-raise without reporting
         raise
     except FileProcessingError as e:
@@ -257,7 +269,8 @@ async def generate_qr_form(
     bg_padding: int = Form(20),
     bg_radius: int = Form(28),
     qr_radius: int = Form(0),
-    compress_level: int = Form(9),
+    compress_level: int = Form(6),
+    format: str = Form("png"),
     quantize_colors: int = Form(64),
     logo: Optional[UploadFile] = File(None),
 ) -> StreamingResponse:
@@ -283,6 +296,7 @@ async def generate_qr_form(
         qr_radius=qr_radius,
         compress_level=compress_level,
         quantize_colors=quantize_colors,
+        format=format,
     )
 
     # Use the main generation function
