@@ -1,0 +1,29 @@
+[importlinter]
+root_package = app
+include_external_packages = True
+
+[importlinter:contract:layers]
+name = api and middleware sit above services, services above core
+type = layers
+layers =
+    app.main
+    app.api | app.middleware
+    app.services
+    app.core
+ignore_imports =
+    # Known debt: abuse protection reports to Webhook Lab through a service that
+    # only depends on core.config. Move webhook_lab into core when next touched.
+    app.core.abuse_protection -> app.services.webhook_lab
+
+[importlinter:contract:services-are-framework-free]
+name = services never import the web framework or Redis
+type = forbidden
+source_modules =
+    app.services
+forbidden_modules =
+    fastapi
+    starlette
+    redis
+# Direct imports only: services -> core.exceptions -> fastapi is allowed for now,
+# because core.exceptions defines the HTTP exception classes beside the domain ones.
+allow_indirect_imports = True

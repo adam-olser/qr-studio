@@ -10,7 +10,6 @@ import { Button } from "../ui/button";
 import { PayloadForm } from "./PayloadForm";
 import { LogoUpload } from "./LogoUpload";
 import { StyleControls } from "./StyleControls";
-import { qrClient } from "../../services/qrClient";
 import { scanChecks } from "../../lib/scanCheck";
 import {
   Download,
@@ -46,6 +45,7 @@ export function QRGenerator() {
     resetConfig,
     applyPreset,
     loadPresets,
+    presetThumbnailUrl,
     setLogoFile,
     generateQR,
     downloadQR,
@@ -273,7 +273,7 @@ export function QRGenerator() {
                         }`}
                       >
                         <img
-                          src={qrClient.presetThumbnailUrl(key)}
+                          src={presetThumbnailUrl(key)}
                           alt=""
                           loading="lazy"
                           className="aspect-square w-full rounded-md bg-muted object-contain"
