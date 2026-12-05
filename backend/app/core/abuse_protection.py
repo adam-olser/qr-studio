@@ -506,6 +506,8 @@ async def check_abuse_protection(
         )
         if not is_allowed:
             await advanced_rate_limiter.record_error(client_ip, "rate_limit")
+            # The reason is a fixed message and the route a fixed path: never the address
+            emit("abuse.rate_limited", {"reason": reason, "route": request.url.path})
             return False, JSONResponse(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 content={

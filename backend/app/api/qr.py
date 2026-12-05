@@ -122,6 +122,11 @@ class QRGenerationResponse(BaseModel):
     format: str = "PNG"
 
 
+def _report_failure(exc: Exception, request: QRGenerationRequest) -> None:
+    """Our failures only, and only the class: the message can echo the encoded URL."""
+    emit("qr.failed", {"error": type(exc).__name__, "style": request.style, "size": request.size})
+
+
 @router.post("/generate", response_class=StreamingResponse)
 async def generate_qr(
     request: QRGenerationRequest, logo: Optional[UploadFile] = File(None)
@@ -236,14 +241,18 @@ async def generate_qr(
             },
         )
 
-    except (BadRequestException, FileUploadException, QRGenerationException):
-        # Re-raise custom exceptions
+    except QRGenerationException as e:
+        _report_failure(e, request)
+        raise
+    except (BadRequestException, FileUploadException):
+        # The caller's mistake, not ours: re-raise without reporting
         raise
     except FileProcessingError as e:
         # Convert FileProcessingError to FileUploadException (400 status)
         raise FileUploadException(str(e), details=e.details)
     except Exception as e:
         logger.error(f"Unexpected error in QR generation: {str(e)}", exc_info=True)
+        _report_failure(e, request)
         raise QRGenerationException(f"Failed to generate QR code: {str(e)}")
 
 
