@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { useQRGeneration } from "../../hooks/useQRGeneration";
 import { ThemeToggle } from "../ThemeToggle";
+import type { OutputFormat } from "../../types/qr";
 
 export function QRGenerator() {
   const {
@@ -54,6 +55,7 @@ export function QRGenerator() {
   } = useQRGeneration();
 
   const [resetKey, setResetKey] = useState(0);
+  const [format, setFormat] = useState<OutputFormat>("png");
   const [imgError, setImgError] = useState(false);
 
   // Backend wake-up detection (Render free tier cold starts)
@@ -153,8 +155,8 @@ export function QRGenerator() {
   };
 
   const handleDownload = async () => {
-    const filename = `qr_${Date.now()}_${config.size}x${config.size}.png`;
-    await downloadQR(filename);
+    const filename = `qr_${Date.now()}_${config.size}x${config.size}.${format}`;
+    await downloadQR(filename, format);
   };
 
   const handleReset = () => {
@@ -375,13 +377,34 @@ export function QRGenerator() {
                   >
                     <RotateCcw className="h-4 w-4" />
                   </Button>
+                  <div
+                    role="group"
+                    aria-label="Download format"
+                    className="flex shrink-0 rounded-md border p-0.5"
+                  >
+                    {(["png", "svg"] as const).map((f) => (
+                      <button
+                        key={f}
+                        type="button"
+                        aria-pressed={format === f}
+                        onClick={() => setFormat(f)}
+                        className={`rounded px-2.5 text-xs font-medium uppercase transition-colors ${
+                          format === f
+                            ? "bg-primary text-primary-foreground"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {f}
+                      </button>
+                    ))}
+                  </div>
                   <Button
                     onClick={handleDownload}
                     disabled={!previewUrl || isGenerating}
                     className="flex-1"
                   >
                     <Download className="h-4 w-4 mr-2" />
-                    Download PNG
+                    Download {format.toUpperCase()}
                   </Button>
                 </div>
               </div>

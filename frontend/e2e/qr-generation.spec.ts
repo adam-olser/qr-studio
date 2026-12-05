@@ -49,3 +49,22 @@ test("scan check warns about a tight quiet zone", async ({ page }) => {
   await page.getByLabel("Quiet zone").press("Home");
   await expect(page.getByText(/Quiet zone 0 modules/)).toBeVisible();
 });
+
+test("downloads an SVG at the chosen size, and previews stay small", async ({ page }) => {
+  const previews: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/generate-form")) previews.push(r.postData() ?? "");
+  });
+
+  await page.locator("#url-input").fill("https://example.com");
+  await expect(page.getByAltText("QR Code Preview")).toBeVisible({ timeout: 10000 });
+  // The default output is 1024 px, but the preview asks for a small, fast PNG
+  expect(previews[0]).toContain('name="size"\r\n\r\n640');
+  expect(previews[0]).toContain('name="compress_level"\r\n\r\n1');
+
+  await page.getByRole("button", { name: "svg", exact: true }).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download SVG" }).click();
+  expect((await download).suggestedFilename()).toMatch(/_1024x1024\.svg$/);
+  expect(previews.at(-1)).toContain('name="format"\r\n\r\nsvg');
+});
