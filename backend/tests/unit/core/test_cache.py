@@ -3,7 +3,7 @@ Unit tests for cache system
 """
 
 import json
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from app.core.cache import CacheManager, QRCache
 
@@ -22,11 +22,10 @@ class TestCacheManager:
     async def test_connect_success(self, mock_redis):
         """Test successful Redis connection."""
         cache = CacheManager("redis://fake")
-        cache._redis = mock_redis
         mock_redis.ping = AsyncMock()
 
-        result = await cache.connect()
-        assert result is True
+        with patch("app.core.cache.redis.from_url", return_value=mock_redis):
+            assert await cache.connect() is True
         assert cache._connected is True
 
     async def test_connect_failure(self):
@@ -137,7 +136,7 @@ class TestCacheManager:
     async def test_get_stats_success(self, cache_manager, mock_redis):
         """Test successful stats retrieval."""
         mock_info = {
-            "used_memory": 1024,
+            "used_memory_human": "1M",
             "keyspace_hits": 100,
             "keyspace_misses": 10,
         }
@@ -145,10 +144,10 @@ class TestCacheManager:
 
         stats = await cache_manager.get_stats()
         assert stats["connected"] is True
-        assert stats["memory_usage"] == 1024
+        assert stats["used_memory"] == "1M"
         assert stats["keyspace_hits"] == 100
         assert stats["keyspace_misses"] == 10
-        assert stats["hit_rate"] == 0.91  # 100 / (100 + 10)
+        assert stats["hit_rate"] == pytest.approx(90.9, abs=0.1)  # a percentage: 100 / (100 + 10)
 
     async def test_get_stats_disconnected(self):
         """Test stats when disconnected."""

@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 import fakeredis.aioredis
 from fastapi.testclient import TestClient
-from httpx import AsyncClient
+from httpx import ASGITransport, AsyncClient
 from PIL import Image
 
 from app.main import app
@@ -81,7 +81,7 @@ def test_client() -> TestClient:
 @pytest.fixture
 async def async_client() -> AsyncGenerator[AsyncClient, None]:
     """Async HTTP client for testing."""
-    async with AsyncClient(app=app, base_url="http://test") as client:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         yield client
 
 
