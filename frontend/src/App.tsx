@@ -1,5 +1,4 @@
 import { QRGenerator } from "./components/qr/QRGenerator";
-import "./App.css";
 
 function App() {
   return (

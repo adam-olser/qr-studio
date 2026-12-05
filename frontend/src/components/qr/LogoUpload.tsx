@@ -124,7 +124,12 @@ export function LogoUpload({
 
   return (
     <div className="space-y-4">
-      <Label className="text-sm font-medium">Logo Upload (Optional)</Label>
+      <div className="space-y-1">
+        <h3 className="text-sm font-semibold tracking-tight">Logo</h3>
+        <p className="text-xs text-muted-foreground">
+          Optional. Placed in the center; use error correction H for large logos.
+        </p>
+      </div>
 
       {/* Upload Area */}
       {!logoFile ? (
@@ -133,7 +138,7 @@ export function LogoUpload({
             isDragActive
               ? isDragReject
                 ? "border-red-500 bg-red-50 dark:bg-red-950/30"
-                : "border-blue-500 bg-blue-50 dark:bg-blue-950/30"
+                : "border-foreground bg-muted"
               : "border-muted-foreground/25 hover:border-muted-foreground/50"
           } ${disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
         >
@@ -287,7 +292,7 @@ export function LogoUpload({
               className="w-full"
             />
             <p className="text-xs text-muted-foreground">
-              White space around the logo
+              Space around the logo, in the background color
             </p>
           </div>
 

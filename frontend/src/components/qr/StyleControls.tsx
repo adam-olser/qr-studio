@@ -1,41 +1,12 @@
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { useEffect, useState, type ReactNode } from "react";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Separator } from "@/components/ui/separator";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
-import {
-  Palette,
-  Eye,
-  Settings,
-  Sparkles,
-  Zap,
-  Layers,
-  Square,
-  Circle,
-  Minus,
-  HelpCircle,
-} from "lucide-react";
-import { QRConfig } from "@/types/qr";
+import { cn } from "@/lib/utils";
+import { EyeShape, QRConfig } from "@/types/qr";
 
 interface StyleControlsProps {
   config: QRConfig;
@@ -43,504 +14,439 @@ interface StyleControlsProps {
   disabled?: boolean;
 }
 
-const STYLE_OPTIONS = [
-  { value: "square", label: "Square", icon: Square },
-  { value: "gapped", label: "Gapped", icon: Minus },
-  { value: "dots", label: "Dots", icon: Circle },
-  { value: "rounded", label: "Rounded", icon: Circle },
-  { value: "bars-vertical", label: "Vertical Bars", icon: Layers },
-  { value: "bars-horizontal", label: "Horizontal Bars", icon: Layers },
+const STYLE_OPTIONS: Array<{ value: QRConfig["style"]; label: string }> = [
+  { value: "square", label: "Square" },
+  { value: "rounded", label: "Rounded" },
+  { value: "dots", label: "Dots" },
+  { value: "gapped", label: "Gapped" },
+  { value: "bars-vertical", label: "V-bars" },
+  { value: "bars-horizontal", label: "H-bars" },
 ];
 
-const EYE_SHAPE_OPTIONS = [
-  { value: "rect", label: "Rectangle" },
+const EYE_SHAPES: Array<{ value: EyeShape; label: string }> = [
+  { value: "square", label: "Square" },
   { value: "rounded", label: "Rounded" },
   { value: "circle", label: "Circle" },
 ];
 
-const EYE_STYLE_OPTIONS = [
-  { value: "standard", label: "Standard" },
-  { value: "circle-ring", label: "Circle Ring" },
+const ERROR_CORRECTION_OPTIONS: Array<{
+  value: QRConfig["ec_level"];
+  label: string;
+  description: string;
+}> = [
+  { value: "L", label: "L", description: "Recovers ~7% damage. Smallest code." },
+  { value: "M", label: "M", description: "Recovers ~15% damage." },
+  { value: "Q", label: "Q", description: "Recovers ~25% damage. Good default." },
+  { value: "H", label: "H", description: "Recovers ~30% damage. Use with logos." },
 ];
 
-const ERROR_CORRECTION_OPTIONS = [
-  { value: "L", label: "Low (7%)", description: "Best for simple designs" },
-  { value: "M", label: "Medium (15%)", description: "Good balance" },
-  { value: "Q", label: "Quartile (25%)", description: "Recommended" },
-  { value: "H", label: "High (30%)", description: "Best for logos" },
-];
+const HEX = /^#[0-9a-f]{6}$/i;
 
 export function StyleControls({
   config,
   onConfigChange,
   disabled = false,
 }: StyleControlsProps) {
-  const handleColorChange = (type: "dark" | "light", color: string) => {
-    if (type === "dark") {
-      onConfigChange({ dark_color: color });
-    } else {
-      onConfigChange({ light_color: color });
-    }
-  };
+  const usesRoundness =
+    config.eye_frame === "rounded" || config.eye_ball === "rounded";
+  const ecDescription = ERROR_CORRECTION_OPTIONS.find(
+    (o) => o.value === config.ec_level
+  )?.description;
 
   return (
-    <TooltipProvider>
-      <div className="space-y-6">
-        {/* Module Style */}
-        <Card className="border-0 shadow-lg bg-white/80 dark:bg-card/80 backdrop-blur-sm">
-          <CardHeader className="pb-4">
-            <CardTitle className="text-lg flex items-center gap-2">
-              <Sparkles className="h-5 w-5 text-purple-600" />
-              Module Style
-            </CardTitle>
-            <CardDescription>
-              Choose how the QR code modules (dots) are drawn
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {STYLE_OPTIONS.map((style) => {
-                const Icon = style.icon;
-                return (
-                  <Button
-                    key={style.value}
-                    variant={
-                      config.style === style.value ? "default" : "outline"
-                    }
-                    size="sm"
-                    onClick={() =>
-                      onConfigChange({
-                        style: style.value as QRConfig["style"],
-                      })
-                    }
-                    disabled={disabled}
-                    className={`h-auto p-3 flex flex-col items-center gap-2 transition-all duration-200 ${
-                      config.style === style.value
-                        ? "bg-gradient-to-r from-purple-600 to-blue-600 text-white shadow-lg"
-                        : "hover:bg-purple-50 hover:border-purple-300"
-                    }`}
-                  >
-                    <Icon className="h-4 w-4" />
-                    <span className="text-xs font-medium">{style.label}</span>
-                  </Button>
-                );
-              })}
-            </div>
-          </CardContent>
-        </Card>
+    <Card>
+      <CardContent className="p-6 space-y-6">
+        <Section title="Modules">
+          <Segmented
+            label="Module style"
+            columns={3}
+            value={config.style}
+            options={STYLE_OPTIONS}
+            onChange={(style) => onConfigChange({ style })}
+            disabled={disabled}
+          />
+        </Section>
 
-        {/* Colors */}
-        <Card className="border-0 shadow-lg bg-white/80 dark:bg-card/80 backdrop-blur-sm">
-          <CardHeader className="pb-4">
-            <CardTitle className="text-lg flex items-center gap-2">
-              <Palette className="h-5 w-5 text-blue-600" />
-              Colors
-            </CardTitle>
-            <CardDescription>
-              Customize the foreground and background colors
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="dark-color" className="text-sm font-medium">
-                  Foreground Color
-                </Label>
-                <div className="flex gap-2">
-                  <Input
-                    id="dark-color"
-                    type="color"
-                    value={config.dark_color}
-                    onChange={(e) => handleColorChange("dark", e.target.value)}
-                    disabled={disabled}
-                    className="w-16 h-10 p-1 border-2 border-input rounded-lg cursor-pointer"
-                  />
-                  <Input
-                    type="text"
-                    value={config.dark_color}
-                    onChange={(e) => handleColorChange("dark", e.target.value)}
-                    disabled={disabled}
-                    placeholder="#000000"
-                    className="flex-1"
-                  />
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="light-color" className="text-sm font-medium">
-                  Background Color
-                </Label>
-                <div className="flex gap-2">
-                  <Input
-                    id="light-color"
-                    type="color"
-                    value={config.light_color}
-                    onChange={(e) => handleColorChange("light", e.target.value)}
-                    disabled={disabled}
-                    className="w-16 h-10 p-1 border-2 border-input rounded-lg cursor-pointer"
-                  />
-                  <Input
-                    type="text"
-                    value={config.light_color}
-                    onChange={(e) => handleColorChange("light", e.target.value)}
-                    disabled={disabled}
-                    placeholder="#FFFFFF"
-                    className="flex-1"
-                  />
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+        <Separator />
 
-        {/* Eye Customization */}
-        <Card className="border-0 shadow-lg bg-white/80 dark:bg-card/80 backdrop-blur-sm">
-          <CardHeader className="pb-4">
-            <CardTitle className="text-lg flex items-center gap-2">
-              <Eye className="h-5 w-5 text-green-600" />
-              Eye Customization
-            </CardTitle>
-            <CardDescription>
-              Customize the corner finder patterns (eyes)
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="eye-shape" className="text-sm font-medium">
-                  Eye Shape
-                </Label>
-                <Select
-                  value={config.eye_shape}
-                  onValueChange={(value) =>
-                    onConfigChange({
-                      eye_shape: value as QRConfig["eye_shape"],
-                    })
-                  }
-                  disabled={disabled}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {EYE_SHAPE_OPTIONS.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="eye-style" className="text-sm font-medium">
-                  Eye Style
-                </Label>
-                <Select
-                  value={config.eye_style}
-                  onValueChange={(value) =>
-                    onConfigChange({
-                      eye_style: value as QRConfig["eye_style"],
-                    })
-                  }
-                  disabled={disabled}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {EYE_STYLE_OPTIONS.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <Separator />
-
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <Label className="text-sm font-medium">Eye Radius</Label>
-                  <span className="text-xs text-muted-foreground">
-                    {config.eye_radius.toFixed(1)}
-                  </span>
-                </div>
-                <Slider
-                  value={[config.eye_radius]}
-                  onValueChange={([value]) =>
-                    onConfigChange({ eye_radius: value })
-                  }
-                  min={0.1}
-                  max={1.0}
-                  step={0.1}
-                  disabled={disabled}
-                  className="w-full"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <Label className="text-sm font-medium">Scale X</Label>
-                    <span className="text-xs text-muted-foreground">
-                      {config.eye_scale_x.toFixed(1)}
-                    </span>
-                  </div>
-                  <Slider
-                    value={[config.eye_scale_x]}
-                    onValueChange={([value]) =>
-                      onConfigChange({ eye_scale_x: value })
-                    }
-                    min={0.5}
-                    max={2.0}
-                    step={0.1}
-                    disabled={disabled}
-                    className="w-full"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <Label className="text-sm font-medium">Scale Y</Label>
-                    <span className="text-xs text-muted-foreground">
-                      {config.eye_scale_y.toFixed(1)}
-                    </span>
-                  </div>
-                  <Slider
-                    value={[config.eye_scale_y]}
-                    onValueChange={([value]) =>
-                      onConfigChange({ eye_scale_y: value })
-                    }
-                    min={0.5}
-                    max={2.0}
-                    step={0.1}
-                    disabled={disabled}
-                    className="w-full"
-                  />
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Error Correction */}
-        <Card className="border-0 shadow-lg bg-white/80 dark:bg-card/80 backdrop-blur-sm">
-          <CardHeader className="pb-4">
-            <CardTitle className="text-lg flex items-center gap-2">
-              <Zap className="h-5 w-5 text-yellow-600" />
-              Error Correction
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <HelpCircle className="h-4 w-4 text-muted-foreground hover:text-foreground cursor-help" />
-                </TooltipTrigger>
-                <TooltipContent>
-                  <p className="max-w-xs">
-                    Higher levels (Q, H) are better for QR codes with logos as
-                    they can recover from more damage or obstruction.
-                  </p>
-                </TooltipContent>
-              </Tooltip>
-            </CardTitle>
-            <CardDescription>
-              Higher levels allow more damage while maintaining readability
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Select
-              value={config.ec_level}
-              onValueChange={(value) =>
-                onConfigChange({ ec_level: value as QRConfig["ec_level"] })
-              }
+        <Section title="Colors">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <ColorField
+              id="dark-color"
+              label="Foreground"
+              value={config.dark_color}
+              onChange={(dark_color) => onConfigChange({ dark_color })}
               disabled={disabled}
-            >
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {ERROR_CORRECTION_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    <div className="flex flex-col">
-                      <span>{option.label}</span>
-                      <span className="text-xs text-muted-foreground">
-                        {option.description}
-                      </span>
-                    </div>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </CardContent>
-        </Card>
+            />
+            <ColorField
+              id="light-color"
+              label="Background"
+              value={config.light_color}
+              onChange={(light_color) => onConfigChange({ light_color })}
+              disabled={disabled}
+            />
+          </div>
+        </Section>
 
-        {/* Size & Border */}
-        <Card className="border-0 shadow-lg bg-white/80 dark:bg-card/80 backdrop-blur-sm">
-          <CardHeader className="pb-4">
-            <CardTitle className="text-lg flex items-center gap-2">
-              <Settings className="h-5 w-5 text-muted-foreground" />
-              Size & Border
-            </CardTitle>
-            <CardDescription>
-              Adjust the output size and border width
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
+        <Separator />
+
+        <Section
+          title="Eyes"
+          hint="The three corner markers scanners use to find the code."
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label className="text-sm font-medium">Output Size</Label>
-                <span className="text-xs text-muted-foreground">
-                  {config.size} × {config.size}px
-                </span>
-              </div>
-              <Slider
-                value={[config.size]}
-                onValueChange={([value]) => onConfigChange({ size: value })}
-                min={256}
-                max={2048}
-                step={64}
+              <Label className="text-xs text-muted-foreground">Frame</Label>
+              <Segmented
+                label="Eye frame"
+                value={config.eye_frame}
+                options={EYE_SHAPES.map((o) => ({
+                  ...o,
+                  icon: (
+                    <EyeIcon
+                      frame={o.value}
+                      ball={config.eye_ball}
+                      radius={config.eye_radius}
+                    />
+                  ),
+                }))}
+                onChange={(eye_frame) => onConfigChange({ eye_frame })}
                 disabled={disabled}
-                className="w-full"
               />
-              <div className="flex justify-between text-xs text-muted-foreground">
-                <span>256px</span>
-                <span>1024px</span>
-                <span>2048px</span>
-              </div>
             </div>
-
-            <Separator />
-
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label className="text-sm font-medium">Border Width</Label>
-                <span className="text-xs text-muted-foreground">
-                  {config.border} modules
-                </span>
-              </div>
-              <Slider
-                value={[config.border]}
-                onValueChange={([value]) => onConfigChange({ border: value })}
-                min={0}
-                max={10}
-                step={1}
+              <Label className="text-xs text-muted-foreground">Ball</Label>
+              <Segmented
+                label="Eye ball"
+                value={config.eye_ball}
+                options={EYE_SHAPES.map((o) => ({
+                  ...o,
+                  icon: (
+                    <EyeIcon
+                      frame={config.eye_frame}
+                      ball={o.value}
+                      radius={config.eye_radius}
+                    />
+                  ),
+                }))}
+                onChange={(eye_ball) => onConfigChange({ eye_ball })}
                 disabled={disabled}
-                className="w-full"
               />
-              <div className="flex justify-between text-xs text-muted-foreground">
-                <span>0</span>
-                <span>5</span>
-                <span>10</span>
-              </div>
             </div>
+          </div>
 
-            <Separator />
+          <SliderRow
+            id="eye-radius"
+            label="Roundness"
+            display={`${Math.round(config.eye_radius * 100)}%`}
+            value={config.eye_radius}
+            onChange={(eye_radius) => onConfigChange({ eye_radius })}
+            min={0}
+            max={1}
+            step={0.05}
+            disabled={disabled || !usesRoundness}
+            hint={usesRoundness ? undefined : "Applies to rounded shapes."}
+          />
 
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label className="text-sm font-medium">QR Radius</Label>
-                <span className="text-xs text-muted-foreground">
-                  {config.qr_radius}px
-                </span>
-              </div>
-              <Slider
-                value={[config.qr_radius]}
-                onValueChange={([value]) =>
-                  onConfigChange({ qr_radius: value })
-                }
-                min={0}
-                max={50}
-                step={1}
-                disabled={disabled}
-                className="w-full"
-              />
-              <div className="flex justify-between text-xs text-muted-foreground">
-                <span>0px</span>
-                <span>25px</span>
-                <span>50px</span>
-              </div>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="eye-color" className="text-xs text-muted-foreground">
+                Eye color
+              </Label>
+              {config.eye_color && (
+                <button
+                  type="button"
+                  onClick={() => onConfigChange({ eye_color: "" })}
+                  disabled={disabled}
+                  className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                >
+                  Match foreground
+                </button>
+              )}
             </div>
-          </CardContent>
-        </Card>
+            <ColorField
+              id="eye-color"
+              value={config.eye_color || config.dark_color}
+              onChange={(eye_color) => onConfigChange({ eye_color })}
+              disabled={disabled}
+            />
+          </div>
+        </Section>
 
-        {/* Output Optimization */}
-        <Card className="border-0 shadow-lg bg-white/80 dark:bg-card/80 backdrop-blur-sm">
-          <CardHeader className="pb-4">
-            <CardTitle className="text-lg flex items-center gap-2">
-              <Layers className="h-5 w-5 text-indigo-600" />
-              Output Optimization
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <HelpCircle className="h-4 w-4 text-muted-foreground hover:text-foreground cursor-help" />
-                </TooltipTrigger>
-                <TooltipContent>
-                  <p className="max-w-xs">
-                    Higher compression = smaller files but slower generation.
-                    More colors = better quality but larger files.
-                  </p>
-                </TooltipContent>
-              </Tooltip>
-            </CardTitle>
-            <CardDescription>
-              Optimize file size and quality for different use cases
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label className="text-sm font-medium">Compression Level</Label>
-                <span className="text-xs text-muted-foreground">
-                  {config.compress_level}/9
-                </span>
-              </div>
-              <Slider
-                value={[config.compress_level]}
-                onValueChange={([value]) =>
-                  onConfigChange({ compress_level: value })
-                }
-                min={0}
-                max={9}
-                step={1}
-                disabled={disabled}
-                className="w-full"
-              />
-              <div className="flex justify-between text-xs text-muted-foreground">
-                <span>Fast</span>
-                <span>Balanced</span>
-                <span>Small</span>
-              </div>
-            </div>
+        <Separator />
 
-            <Separator />
+        <Section title="Error correction" hint={ecDescription}>
+          <Segmented
+            label="Error correction level"
+            columns={4}
+            value={config.ec_level}
+            options={ERROR_CORRECTION_OPTIONS}
+            onChange={(ec_level) => onConfigChange({ ec_level })}
+            disabled={disabled}
+          />
+        </Section>
 
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label className="text-sm font-medium">
-                  Color Quantization
-                </Label>
-                <span className="text-xs text-muted-foreground">
-                  {config.quantize_colors} colors
-                </span>
-              </div>
-              <Slider
-                value={[config.quantize_colors]}
-                onValueChange={([value]) =>
-                  onConfigChange({ quantize_colors: value })
-                }
-                min={2}
-                max={256}
-                step={2}
-                disabled={disabled}
-                className="w-full"
-              />
-              <div className="flex justify-between text-xs text-muted-foreground">
-                <span>2 colors</span>
-                <span>64 colors</span>
-                <span>256 colors</span>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+        <Separator />
+
+        <Section title="Size & shape">
+          <SliderRow
+            id="size"
+            label="Output size"
+            display={`${config.size} px`}
+            value={config.size}
+            onChange={(size) => onConfigChange({ size })}
+            min={256}
+            max={2048}
+            step={64}
+            disabled={disabled}
+          />
+          <SliderRow
+            id="border"
+            label="Quiet zone"
+            display={`${config.border} modules`}
+            value={config.border}
+            onChange={(border) => onConfigChange({ border })}
+            min={0}
+            max={10}
+            step={1}
+            disabled={disabled}
+            hint={
+              config.border < 2
+                ? "Under 2 modules, some scanners struggle."
+                : undefined
+            }
+          />
+          <SliderRow
+            id="qr-radius"
+            label="Corner radius"
+            display={`${config.qr_radius} px`}
+            value={config.qr_radius}
+            onChange={(qr_radius) => onConfigChange({ qr_radius })}
+            min={0}
+            max={100}
+            step={1}
+            disabled={disabled}
+            hint={config.qr_radius > 0 ? "Corners become transparent." : undefined}
+          />
+        </Section>
+
+        <Separator />
+
+        <Section title="File">
+          <SliderRow
+            id="compress-level"
+            label="PNG compression"
+            display={`${config.compress_level} / 9`}
+            value={config.compress_level}
+            onChange={(compress_level) => onConfigChange({ compress_level })}
+            min={0}
+            max={9}
+            step={1}
+            disabled={disabled}
+          />
+          <SliderRow
+            id="quantize-colors"
+            label="Palette"
+            display={`${config.quantize_colors} colors`}
+            value={config.quantize_colors}
+            onChange={(quantize_colors) => onConfigChange({ quantize_colors })}
+            min={2}
+            max={256}
+            step={2}
+            disabled={disabled}
+            hint="Fewer colors means a smaller file but rougher edges."
+          />
+        </Section>
+      </CardContent>
+    </Card>
+  );
+}
+
+function Section({
+  title,
+  hint,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="space-y-4">
+      <div className="space-y-1">
+        <h3 className="text-sm font-semibold tracking-tight">{title}</h3>
+        {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
       </div>
-    </TooltipProvider>
+      {children}
+    </section>
+  );
+}
+
+function Segmented<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  disabled,
+  columns = 3,
+}: {
+  label: string;
+  value: T;
+  options: Array<{ value: T; label: string; icon?: ReactNode }>;
+  onChange: (value: T) => void;
+  disabled?: boolean;
+  columns?: 3 | 4;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className={cn("grid gap-2", columns === 4 ? "grid-cols-4" : "grid-cols-3")}
+    >
+      {options.map((option) => {
+        const selected = option.value === value;
+        return (
+          <Button
+            key={option.value}
+            type="button"
+            variant={selected ? "default" : "outline"}
+            size="sm"
+            aria-pressed={selected}
+            onClick={() => onChange(option.value)}
+            disabled={disabled}
+            className={cn("h-auto py-2", option.icon && "flex-col gap-1.5")}
+          >
+            {option.icon}
+            <span className="text-xs">{option.label}</span>
+          </Button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Miniature eye, drawn with the same proportions the backend renders. */
+function EyeIcon({
+  frame,
+  ball,
+  radius,
+}: {
+  frame: EyeShape;
+  ball: EyeShape;
+  radius: number;
+}) {
+  // 7x7 modules at 2 units each; the frame is a 2-unit stroke centred 1 unit in
+  const frameRx =
+    frame === "circle" ? 6 : frame === "rounded" ? Math.max(0, radius * 7 - 1) : 0;
+  const ballRx = ball === "circle" ? 3 : ball === "rounded" ? radius * 3 : 0;
+  return (
+    <svg viewBox="0 0 14 14" className="h-6 w-6" aria-hidden="true">
+      <rect
+        x="1"
+        y="1"
+        width="12"
+        height="12"
+        rx={frameRx}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+      />
+      <rect x="4" y="4" width="6" height="6" rx={ballRx} fill="currentColor" />
+    </svg>
+  );
+}
+
+function ColorField({
+  id,
+  label,
+  value,
+  onChange,
+  disabled,
+}: {
+  id: string;
+  label?: string;
+  value: string;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+}) {
+  // Local text so a half-typed hex doesn't reach the backend
+  const [text, setText] = useState(value);
+  useEffect(() => setText(value), [value]);
+
+  return (
+    <div className="space-y-2">
+      {label && (
+        <Label htmlFor={id} className="text-xs text-muted-foreground">
+          {label}
+        </Label>
+      )}
+      <div className="flex gap-2">
+        <input
+          type="color"
+          aria-label={`${label ?? "Eye color"} picker`}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          disabled={disabled}
+          className="h-10 w-12 shrink-0 cursor-pointer rounded-md border border-input bg-background p-1 disabled:cursor-not-allowed disabled:opacity-50"
+        />
+        <Input
+          id={id}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            if (HEX.test(e.target.value)) onChange(e.target.value);
+          }}
+          onBlur={() => setText(value)}
+          disabled={disabled}
+          spellCheck={false}
+          className="font-mono uppercase"
+        />
+      </div>
+    </div>
+  );
+}
+
+function SliderRow({
+  id,
+  label,
+  display,
+  value,
+  onChange,
+  min,
+  max,
+  step,
+  disabled,
+  hint,
+}: {
+  id: string;
+  label: string;
+  display: string;
+  value: number;
+  onChange: (value: number) => void;
+  min: number;
+  max: number;
+  step: number;
+  disabled?: boolean;
+  hint?: string;
+}) {
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <Label htmlFor={id} className="text-xs text-muted-foreground">
+          {label}
+        </Label>
+        <span className="text-xs font-mono tabular-nums">{display}</span>
+      </div>
+      <Slider
+        id={id}
+        value={[value]}
+        onValueChange={([v]) => onChange(v)}
+        min={min}
+        max={max}
+        step={step}
+        disabled={disabled}
+      />
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+    </div>
   );
 }
