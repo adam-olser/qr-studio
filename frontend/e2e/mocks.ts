@@ -26,6 +26,14 @@ export async function mockBackend(page: Page) {
     })
   );
 
+  await page.route("**/api/v1/qr/presets/*/thumbnail", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "image/png",
+      body: Buffer.from(PNG_1X1_BASE64, "base64"),
+    })
+  );
+
   await page.route("**/api/v1/qr/presets", (route) =>
     route.fulfill({
       status: 200,
@@ -36,7 +44,8 @@ export async function mockBackend(page: Page) {
 
   await page.route("**/api/v1/qr/validate-url*", (route) => {
     const url = new URL(route.request().url()).searchParams.get("url") || "";
-    const valid = /^https?:\/\/.+/i.test(url);
+    // The real backend also accepts plain text; Wi-Fi payloads are the one non-URL case tested
+    const valid = /^(https?:\/\/|WIFI:).+/i.test(url);
     route.fulfill({
       status: 200,
       contentType: "application/json",

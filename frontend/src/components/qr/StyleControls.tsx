@@ -1,17 +1,20 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
-import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import { EyeShape, QRConfig } from "@/types/qr";
+import { Disclosure } from "./Disclosure";
 
 interface StyleControlsProps {
   config: QRConfig;
   onConfigChange: (updates: Partial<QRConfig>) => void;
   disabled?: boolean;
+  /** Rendered as the "Logo" section, between Colors and Size and file */
+  logoSection?: ReactNode;
+  logoSummary?: string;
 }
 
 const STYLE_OPTIONS: Array<{ value: QRConfig["style"]; label: string }> = [
@@ -46,136 +49,143 @@ export function StyleControls({
   config,
   onConfigChange,
   disabled = false,
+  logoSection,
+  logoSummary = "None",
 }: StyleControlsProps) {
   const usesRoundness =
     config.eye_frame === "rounded" || config.eye_ball === "rounded";
   const ecDescription = ERROR_CORRECTION_OPTIONS.find(
     (o) => o.value === config.ec_level
   )?.description;
+  const styleLabel = STYLE_OPTIONS.find((o) => o.value === config.style)?.label;
+  const eyeOptions = (part: "frame" | "ball") =>
+    EYE_SHAPES.map((o) => ({
+      ...o,
+      icon: (
+        <EyeIcon
+          frame={part === "frame" ? o.value : config.eye_frame}
+          ball={part === "ball" ? o.value : config.eye_ball}
+          radius={config.eye_radius}
+        />
+      ),
+    }));
 
   return (
-    <Card>
-      <CardContent className="p-6 space-y-6">
-        <Section title="Modules">
-          <Segmented
-            label="Module style"
-            columns={3}
-            value={config.style}
-            options={STYLE_OPTIONS}
-            onChange={(style) => onConfigChange({ style })}
+    <Card className="overflow-hidden">
+      <Disclosure title="Modules" summary={styleLabel} defaultOpen>
+        <Segmented
+          label="Module style"
+          columns={3}
+          value={config.style}
+          options={STYLE_OPTIONS}
+          onChange={(style) => onConfigChange({ style })}
+          disabled={disabled}
+        />
+      </Disclosure>
+
+      <Disclosure
+        title="Eyes"
+        summary={`${config.eye_frame} frame, ${config.eye_ball} ball`}
+        defaultOpen
+      >
+        <p className="text-xs text-muted-foreground">
+          The three corner markers scanners use to find the code.
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="space-y-2">
+            <Label className="text-xs text-muted-foreground">Frame</Label>
+            <Segmented
+              label="Eye frame"
+              value={config.eye_frame}
+              options={eyeOptions("frame")}
+              onChange={(eye_frame) => onConfigChange({ eye_frame })}
+              disabled={disabled}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label className="text-xs text-muted-foreground">Ball</Label>
+            <Segmented
+              label="Eye ball"
+              value={config.eye_ball}
+              options={eyeOptions("ball")}
+              onChange={(eye_ball) => onConfigChange({ eye_ball })}
+              disabled={disabled}
+            />
+          </div>
+        </div>
+
+        <SliderRow
+          id="eye-radius"
+          label="Roundness"
+          display={`${Math.round(config.eye_radius * 100)}%`}
+          value={config.eye_radius}
+          onChange={(eye_radius) => onConfigChange({ eye_radius })}
+          min={0}
+          max={1}
+          step={0.05}
+          disabled={disabled || !usesRoundness}
+          hint={usesRoundness ? undefined : "Applies to rounded shapes."}
+        />
+
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <Label htmlFor="eye-color" className="text-xs text-muted-foreground">
+              Eye color
+            </Label>
+            {config.eye_color && (
+              <button
+                type="button"
+                onClick={() => onConfigChange({ eye_color: "" })}
+                disabled={disabled}
+                className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+              >
+                Match foreground
+              </button>
+            )}
+          </div>
+          <ColorField
+            id="eye-color"
+            value={config.eye_color || config.dark_color}
+            onChange={(eye_color) => onConfigChange({ eye_color })}
             disabled={disabled}
           />
-        </Section>
+        </div>
+      </Disclosure>
 
-        <Separator />
-
-        <Section title="Colors">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <ColorField
-              id="dark-color"
-              label="Foreground"
-              value={config.dark_color}
-              onChange={(dark_color) => onConfigChange({ dark_color })}
-              disabled={disabled}
-            />
-            <ColorField
-              id="light-color"
-              label="Background"
-              value={config.light_color}
-              onChange={(light_color) => onConfigChange({ light_color })}
-              disabled={disabled}
-            />
-          </div>
-        </Section>
-
-        <Separator />
-
-        <Section
-          title="Eyes"
-          hint="The three corner markers scanners use to find the code."
-        >
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label className="text-xs text-muted-foreground">Frame</Label>
-              <Segmented
-                label="Eye frame"
-                value={config.eye_frame}
-                options={EYE_SHAPES.map((o) => ({
-                  ...o,
-                  icon: (
-                    <EyeIcon
-                      frame={o.value}
-                      ball={config.eye_ball}
-                      radius={config.eye_radius}
-                    />
-                  ),
-                }))}
-                onChange={(eye_frame) => onConfigChange({ eye_frame })}
-                disabled={disabled}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label className="text-xs text-muted-foreground">Ball</Label>
-              <Segmented
-                label="Eye ball"
-                value={config.eye_ball}
-                options={EYE_SHAPES.map((o) => ({
-                  ...o,
-                  icon: (
-                    <EyeIcon
-                      frame={config.eye_frame}
-                      ball={o.value}
-                      radius={config.eye_radius}
-                    />
-                  ),
-                }))}
-                onChange={(eye_ball) => onConfigChange({ eye_ball })}
-                disabled={disabled}
-              />
-            </div>
-          </div>
-
-          <SliderRow
-            id="eye-radius"
-            label="Roundness"
-            display={`${Math.round(config.eye_radius * 100)}%`}
-            value={config.eye_radius}
-            onChange={(eye_radius) => onConfigChange({ eye_radius })}
-            min={0}
-            max={1}
-            step={0.05}
-            disabled={disabled || !usesRoundness}
-            hint={usesRoundness ? undefined : "Applies to rounded shapes."}
+      <Disclosure
+        title="Colors"
+        summary={`${config.dark_color} on ${config.light_color}`}
+      >
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <ColorField
+            id="dark-color"
+            label="Foreground"
+            value={config.dark_color}
+            onChange={(dark_color) => onConfigChange({ dark_color })}
+            disabled={disabled}
           />
+          <ColorField
+            id="light-color"
+            label="Background"
+            value={config.light_color}
+            onChange={(light_color) => onConfigChange({ light_color })}
+            disabled={disabled}
+          />
+        </div>
+      </Disclosure>
 
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label htmlFor="eye-color" className="text-xs text-muted-foreground">
-                Eye color
-              </Label>
-              {config.eye_color && (
-                <button
-                  type="button"
-                  onClick={() => onConfigChange({ eye_color: "" })}
-                  disabled={disabled}
-                  className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
-                >
-                  Match foreground
-                </button>
-              )}
-            </div>
-            <ColorField
-              id="eye-color"
-              value={config.eye_color || config.dark_color}
-              onChange={(eye_color) => onConfigChange({ eye_color })}
-              disabled={disabled}
-            />
-          </div>
-        </Section>
+      {logoSection && (
+        <Disclosure title="Logo" summary={logoSummary}>
+          {logoSection}
+        </Disclosure>
+      )}
 
-        <Separator />
-
-        <Section title="Error correction" hint={ecDescription}>
+      <Disclosure
+        title="Size and file"
+        summary={`${config.size} px · error correction ${config.ec_level}`}
+      >
+        <div className="space-y-2">
+          <Label className="text-xs text-muted-foreground">Error correction</Label>
           <Segmented
             label="Error correction level"
             columns={4}
@@ -184,101 +194,24 @@ export function StyleControls({
             onChange={(ec_level) => onConfigChange({ ec_level })}
             disabled={disabled}
           />
-        </Section>
-
-        <Separator />
-
-        <Section title="Size & shape">
-          <SliderRow
-            id="size"
-            label="Output size"
-            display={`${config.size} px`}
-            value={config.size}
-            onChange={(size) => onConfigChange({ size })}
-            min={256}
-            max={2048}
-            step={64}
-            disabled={disabled}
-          />
-          <SliderRow
-            id="border"
-            label="Quiet zone"
-            display={`${config.border} modules`}
-            value={config.border}
-            onChange={(border) => onConfigChange({ border })}
-            min={0}
-            max={10}
-            step={1}
-            disabled={disabled}
-            hint={
-              config.border < 2
-                ? "Under 2 modules, some scanners struggle."
-                : undefined
-            }
-          />
-          <SliderRow
-            id="qr-radius"
-            label="Corner radius"
-            display={`${config.qr_radius} px`}
-            value={config.qr_radius}
-            onChange={(qr_radius) => onConfigChange({ qr_radius })}
-            min={0}
-            max={100}
-            step={1}
-            disabled={disabled}
-            hint={config.qr_radius > 0 ? "Corners become transparent." : undefined}
-          />
-        </Section>
-
-        <Separator />
-
-        <Section title="File">
-          <SliderRow
-            id="compress-level"
-            label="PNG compression"
-            display={`${config.compress_level} / 9`}
-            value={config.compress_level}
-            onChange={(compress_level) => onConfigChange({ compress_level })}
-            min={0}
-            max={9}
-            step={1}
-            disabled={disabled}
-          />
-          <SliderRow
-            id="quantize-colors"
-            label="Palette"
-            display={`${config.quantize_colors} colors`}
-            value={config.quantize_colors}
-            onChange={(quantize_colors) => onConfigChange({ quantize_colors })}
-            min={2}
-            max={256}
-            step={2}
-            disabled={disabled}
-            hint="Fewer colors means a smaller file but rougher edges."
-          />
-        </Section>
-      </CardContent>
+          <p className="text-xs text-muted-foreground">{ecDescription}</p>
+        </div>
+        <SliderRow id="size" label="Output size" display={`${config.size} px`} value={config.size}
+          onChange={(size) => onConfigChange({ size })} min={256} max={2048} step={64} disabled={disabled} />
+        <SliderRow id="border" label="Quiet zone" display={`${config.border} modules`} value={config.border}
+          onChange={(border) => onConfigChange({ border })} min={0} max={10} step={1} disabled={disabled} />
+        <SliderRow id="qr-radius" label="Corner radius" display={`${config.qr_radius} px`} value={config.qr_radius}
+          onChange={(qr_radius) => onConfigChange({ qr_radius })} min={0} max={100} step={1} disabled={disabled}
+          hint={config.qr_radius > 0 ? "Corners become transparent." : undefined} />
+        <SliderRow id="compress-level" label="PNG compression" display={`${config.compress_level} / 9`}
+          value={config.compress_level} onChange={(compress_level) => onConfigChange({ compress_level })}
+          min={0} max={9} step={1} disabled={disabled} />
+        <SliderRow id="quantize-colors" label="Palette" display={`${config.quantize_colors} colors`}
+          value={config.quantize_colors} onChange={(quantize_colors) => onConfigChange({ quantize_colors })}
+          min={2} max={256} step={2} disabled={disabled}
+          hint="Fewer colors means a smaller file but rougher edges." />
+      </Disclosure>
     </Card>
-  );
-}
-
-function Section({
-  title,
-  hint,
-  children,
-}: {
-  title: string;
-  hint?: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className="space-y-4">
-      <div className="space-y-1">
-        <h3 className="text-sm font-semibold tracking-tight">{title}</h3>
-        {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-      </div>
-      {children}
-    </section>
   );
 }
 
@@ -439,6 +372,7 @@ function SliderRow({
       </div>
       <Slider
         id={id}
+        aria-label={label}
         value={[value]}
         onValueChange={([v]) => onChange(v)}
         min={min}

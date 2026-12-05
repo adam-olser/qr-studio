@@ -124,12 +124,9 @@ export function LogoUpload({
 
   return (
     <div className="space-y-4">
-      <div className="space-y-1">
-        <h3 className="text-sm font-semibold tracking-tight">Logo</h3>
-        <p className="text-xs text-muted-foreground">
-          Optional. Placed in the center; use error correction H for large logos.
-        </p>
-      </div>
+      <p className="text-xs text-muted-foreground">
+        Optional. Placed in the center; use error correction H for large logos.
+      </p>
 
       {/* Upload Area */}
       {!logoFile ? (

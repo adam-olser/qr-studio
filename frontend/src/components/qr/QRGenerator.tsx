@@ -5,24 +5,19 @@
  */
 
 import { useEffect, useState, useCallback, useRef, type ReactNode } from "react";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "../ui/card";
+import { Card, CardContent } from "../ui/card";
 import { Button } from "../ui/button";
-import { URLInput } from "./URLInput";
+import { PayloadForm } from "./PayloadForm";
 import { LogoUpload } from "./LogoUpload";
 import { StyleControls } from "./StyleControls";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
+import { qrClient } from "../../services/qrClient";
+import { scanChecks } from "../../lib/scanCheck";
 import {
   Download,
   RotateCcw,
-  Image as ImageIcon,
   QrCode,
-  Palette,
+  Check,
+  AlertTriangle,
   AlertCircle,
   Loader2 as Spinner,
   X,
@@ -58,7 +53,7 @@ export function QRGenerator() {
     setUrlValidation,
   } = useQRGeneration();
 
-  const [activeTab, setActiveTab] = useState("design");
+  const [resetKey, setResetKey] = useState(0);
   const [imgError, setImgError] = useState(false);
 
   // Backend wake-up detection (Render free tier cold starts)
@@ -163,6 +158,8 @@ export function QRGenerator() {
   };
 
   const handleReset = () => {
+    setResetKey((k) => k + 1); // clears the payload form
+    lastGeneratedConfigRef.current = "";
     resetConfig();
     clearError();
   };
@@ -241,106 +238,78 @@ export function QRGenerator() {
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] gap-8 items-start">
+        {/* Phones: one column with the preview pinned on top. Desktop: two columns. */}
+        <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:gap-8 lg:items-start">
           {/* Left: configuration */}
-          <div className="space-y-6 min-w-0">
+          <div className="order-2 space-y-6 min-w-0 lg:order-none">
             <Card>
-              <CardHeader className="pb-4">
-                <CardTitle className="text-sm font-semibold">Content</CardTitle>
-                <CardDescription>
-                  The URL or text to encode.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-6">
-                <URLInput
-                  value={config.url}
+              <CardContent className="p-6">
+                <PayloadForm
+                  key={resetKey}
                   onChange={handleUrlChange}
                   validation={urlValidation}
                   isValidating={isValidatingUrl}
                   disabled={isGenerating}
                 />
-
-                {Object.keys(availablePresets).length > 0 && (
-                  <div className="space-y-2">
-                    <p className="text-xs text-muted-foreground">Presets</p>
-                    <div className="flex flex-wrap gap-2">
-                      {Object.entries(availablePresets).map(([key, preset]) => (
-                        <Button
-                          key={key}
-                          variant={selectedPreset === key ? "default" : "outline"}
-                          size="sm"
-                          aria-pressed={selectedPreset === key}
-                          onClick={() => handleQuickPreset(key)}
-                          disabled={presetsLoading}
-                          className="gap-2"
-                        >
-                          <span
-                            aria-hidden="true"
-                            className="h-3 w-3 rounded-full border border-border"
-                            style={{
-                              background: `linear-gradient(135deg, ${preset.config.dark_color} 50%, ${preset.config.light_color} 50%)`,
-                            }}
-                          />
-                          {preset.name}
-                        </Button>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </CardContent>
             </Card>
 
-            <Tabs value={activeTab} onValueChange={setActiveTab}>
-              <TabsList className="grid w-full grid-cols-2">
-                <TabsTrigger value="design" className="gap-2">
-                  <Palette className="h-4 w-4" aria-hidden="true" />
-                  Design
-                </TabsTrigger>
-                <TabsTrigger value="logo" className="gap-2">
-                  <ImageIcon className="h-4 w-4" aria-hidden="true" />
-                  Logo
-                </TabsTrigger>
-              </TabsList>
+            {Object.keys(availablePresets).length > 0 && (
+              <Card>
+                <CardContent className="p-6 space-y-4">
+                  <h2 className="text-sm font-semibold">Start from a style</h2>
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
+                    {Object.entries(availablePresets).map(([key, preset]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        aria-pressed={selectedPreset === key}
+                        onClick={() => handleQuickPreset(key)}
+                        disabled={presetsLoading}
+                        className={`flex flex-col items-center gap-1.5 rounded-lg border p-1.5 text-xs font-medium transition-colors hover:bg-accent disabled:opacity-50 ${
+                          selectedPreset === key ? "border-2 border-primary" : ""
+                        }`}
+                      >
+                        <img
+                          src={qrClient.presetThumbnailUrl(key)}
+                          alt=""
+                          loading="lazy"
+                          className="aspect-square w-full rounded-md bg-muted object-contain"
+                        />
+                        {preset.name}
+                      </button>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
 
-              <TabsContent value="design" className="mt-4">
-                <StyleControls
-                  config={config}
-                  onConfigChange={updateConfig}
+            <StyleControls
+              config={config}
+              onConfigChange={updateConfig}
+              disabled={isGenerating}
+              logoSummary={logoFile?.name ?? "None"}
+              logoSection={
+                <LogoUpload
+                  logoFile={logoFile}
+                  logoPreview={logoPreview}
+                  onLogoChange={setLogoFile}
+                  logoScale={config.logo_scale}
+                  onLogoScaleChange={(scale) => updateConfig({ logo_scale: scale })}
+                  bgPadding={config.bg_padding}
+                  onBgPaddingChange={(padding) => updateConfig({ bg_padding: padding })}
+                  bgRadius={config.bg_radius}
+                  onBgRadiusChange={(radius) => updateConfig({ bg_radius: radius })}
                   disabled={isGenerating}
                 />
-              </TabsContent>
-
-              <TabsContent value="logo" className="mt-4">
-                <Card>
-                  <CardContent className="p-6">
-                    <LogoUpload
-                      logoFile={logoFile}
-                      logoPreview={logoPreview}
-                      onLogoChange={setLogoFile}
-                      logoScale={config.logo_scale}
-                      onLogoScaleChange={(scale) =>
-                        updateConfig({ logo_scale: scale })
-                      }
-                      bgPadding={config.bg_padding}
-                      onBgPaddingChange={(padding) =>
-                        updateConfig({ bg_padding: padding })
-                      }
-                      bgRadius={config.bg_radius}
-                      onBgRadiusChange={(radius) =>
-                        updateConfig({ bg_radius: radius })
-                      }
-                      disabled={isGenerating}
-                    />
-                  </CardContent>
-                </Card>
-              </TabsContent>
-            </Tabs>
+              }
+            />
           </div>
 
           {/* Right: preview */}
-          <div className="lg:sticky lg:top-8 space-y-4">
-            <Card className="overflow-hidden">
-              <div className="aspect-square bg-muted/50 flex items-center justify-center p-8 border-b">
+          <div className="contents lg:block lg:sticky lg:top-8 lg:space-y-4">
+            <Card className="sticky top-0 z-20 order-1 overflow-hidden shadow-md lg:static lg:order-none lg:shadow-sm">
+              <div className="flex h-44 items-center justify-center border-b bg-muted/50 p-3 lg:aspect-square lg:h-auto lg:p-8">
                 {isGenerating && !previewUrl ? (
                   <div className="text-center space-y-3">
                     <Spinner className="h-6 w-6 animate-spin mx-auto text-muted-foreground" />
@@ -390,8 +359,8 @@ export function QRGenerator() {
                 )}
               </div>
 
-              <div className="p-4 space-y-3">
-                <p className="text-xs font-mono text-muted-foreground">
+              <div className="p-3 lg:p-4 lg:space-y-3">
+                <p className="hidden text-xs font-mono text-muted-foreground lg:block">
                   {config.size}×{config.size} px · {config.style} · EC {config.ec_level}
                   {logoFile && ` · logo ${Math.round(config.logo_scale * 100)}%`}
                 </p>
@@ -419,10 +388,34 @@ export function QRGenerator() {
             </Card>
 
             {canGenerate && (!previewUrl || error) && (
-              <Button onClick={generateQR} variant="outline" className="w-full">
+              <Button onClick={generateQR} variant="outline" className="order-3 w-full lg:order-none">
                 Generate now
               </Button>
             )}
+
+            <Card className="order-3 lg:order-none">
+              <CardContent className="p-5 space-y-3">
+                <h2 className="text-sm font-semibold">Scan check</h2>
+                <ul className="space-y-3">
+                  {scanChecks(config, logoFile !== null).map((c) => (
+                    <li key={c.id} className="flex gap-2.5 text-sm">
+                      {c.level === "ok" ? (
+                        <Check className="mt-0.5 h-4 w-4 shrink-0 text-green-700 dark:text-green-400" aria-label="Pass" />
+                      ) : (
+                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" aria-label="Warning" />
+                      )}
+                      <span>
+                        <span className="font-medium">{c.title}.</span>{" "}
+                        <span className="text-muted-foreground">{c.detail}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-xs text-muted-foreground">
+                  Checks the design only. Scan a printed test before you commit.
+                </p>
+              </CardContent>
+            </Card>
           </div>
         </div>
       </main>
