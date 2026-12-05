@@ -58,6 +58,7 @@ Every rule names what enforces it. A rule enforced only by review is a smell: pr
 ## 4. Known gaps
 
 - **Dependency audits are advisory (rule 21).** `npm audit --omit=dev` reports 16 findings (1 critical, 9 high) and `pip-audit` reports advisories for `starlette`, `urllib3`, `anyio`, `ecdsa` and others. Upgrade, then remove `continue-on-error` in `security.yml`.
+- **Dependency review is advisory.** It needs the repository's dependency graph, which is currently off (Settings > Advanced Security). Enable it, then remove `continue-on-error` in `security.yml`.
 - **Skipped tests (rule 17)** are not machine-checked. A `pytest.ini` with the wrong section header made pytest ignore its own config and silently skip 54 async tests (fixed in #7). Candidate check: fail on `PytestUnhandledCoroutineWarning` and on any skip.
 - **No frontend lint or formatter, and no Python formatter.** `tsc` and `mypy` are the only static checks beyond the layering rules.
 - **`POST /api/v1/qr/generate` cannot succeed** (a body model plus a file parameter makes FastAPI require a multipart `request` field); only `/generate-form` works.
