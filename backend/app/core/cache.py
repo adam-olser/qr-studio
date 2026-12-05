@@ -360,7 +360,7 @@ class QRCache:
         Returns:
             Cached presets or None
         """
-        key = "qr_studio:presets:all"
+        key = "qr_studio:presets:v2"  # bump when preset fields change
         return await self.cache.get(key)
 
     async def set_presets(self, presets: Dict[str, Any]) -> bool:
@@ -373,7 +373,7 @@ class QRCache:
         Returns:
             True if cached successfully
         """
-        key = "qr_studio:presets:all"
+        key = "qr_studio:presets:v2"  # bump when preset fields change
 
         cached_data = {
             "presets": presets,

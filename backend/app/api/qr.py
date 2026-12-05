@@ -8,9 +8,9 @@ from dataclasses import asdict
 from typing import Optional, Dict, Any
 from fastapi import APIRouter, UploadFile, File, Form
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationInfo, field_validator
 
-from ..services.qr_generator import QRConfig, qr_service
+from ..services.qr_generator import EYE_SHAPES, QRConfig, qr_service
 from ..core.config import settings
 from ..core.exceptions import (
     BadRequestException,
@@ -54,22 +54,25 @@ class QRGenerationRequest(BaseModel):
     dark_color: str = Field("#000000", description="Foreground color (hex format)")
     light_color: str = Field("#FFFFFF", description="Background color (hex format)")
     ec_level: str = Field("Q", description="Error correction level")
-    eye_radius: float = Field(0.9, description="Eye corner radius", ge=0.0, le=1.0)
-    eye_scale_x: float = Field(1.0, description="Eye horizontal scale", ge=0.5, le=2.0)
-    eye_scale_y: float = Field(1.0, description="Eye vertical scale", ge=0.5, le=2.0)
-    eye_shape: str = Field("rect", description="Eye shape")
-    eye_style: str = Field("standard", description="Eye style")
+    eye_frame: str = Field("square", description="Shape of the eyes' outer ring")
+    eye_ball: str = Field("square", description="Shape of the eyes' inner ball")
+    eye_radius: float = Field(
+        0.5, description="Roundness of 'rounded' eye shapes, 0-1", ge=0.0, le=1.0
+    )
+    eye_color: str = Field("", description="Eye color (hex); empty = dark_color")
     logo_scale: float = Field(0.22, description="Logo scale factor", ge=0.1, le=0.5)
     bg_padding: int = Field(20, description="Background padding", ge=0, le=100)
     bg_radius: int = Field(28, description="Background corner radius", ge=0, le=100)
-    qr_radius: int = Field(0, description="QR module corner radius", ge=0, le=20)
+    qr_radius: int = Field(0, description="Outer corner radius in px", ge=0, le=100)
     compress_level: int = Field(9, description="PNG compression level", ge=0, le=9)
     quantize_colors: int = Field(64, description="Color quantization", ge=2, le=256)
 
     @field_validator("url")
     @classmethod
     def validate_url_field(cls, v: str) -> str:
-        sanitized_url = sanitize_input(v, max_length=2000, allow_html=False)
+        # The payload becomes pixels, never HTML: entity-escaping here would
+        # turn '&' into '&amp;' inside the code and break query strings.
+        sanitized_url = sanitize_input(v, max_length=2000, allow_html=True)
         is_valid, error, warning = validate_url(sanitized_url)
         if not is_valid:
             raise ValueError(error)
@@ -93,15 +96,15 @@ class QRGenerationRequest(BaseModel):
     def validate_ec_level_field(cls, v: str) -> str:
         return validate_enum_choice(v, "ec_level", ["L", "M", "Q", "H"])
 
-    @field_validator("eye_shape")
+    @field_validator("eye_frame", "eye_ball")
     @classmethod
-    def validate_eye_shape_field(cls, v: str) -> str:
-        return validate_enum_choice(v, "eye_shape", ["rect", "rounded", "circle"])
+    def validate_eye_shape_field(cls, v: str, info: ValidationInfo) -> str:
+        return validate_enum_choice(v, str(info.field_name), list(EYE_SHAPES))
 
-    @field_validator("eye_style")
+    @field_validator("eye_color")
     @classmethod
-    def validate_eye_style_field(cls, v: str) -> str:
-        return validate_enum_choice(v, "eye_style", ["standard", "circle-ring"])
+    def validate_eye_color(cls, v: str) -> str:
+        return validate_color(v, "eye_color") if v else ""
 
     @field_validator("dark_color")
     @classmethod
@@ -173,26 +176,7 @@ async def generate_qr(
             logo_data = logo_content
 
         # Create QR configuration
-        config = QRConfig(
-            url=request.url,
-            size=request.size,
-            border=request.border,
-            style=request.style,
-            dark_color=request.dark_color,
-            light_color=request.light_color,
-            ec_level=request.ec_level,
-            eye_radius=request.eye_radius,
-            eye_scale_x=request.eye_scale_x,
-            eye_scale_y=request.eye_scale_y,
-            eye_shape=request.eye_shape,
-            eye_style=request.eye_style,
-            logo_scale=request.logo_scale,
-            bg_padding=request.bg_padding,
-            bg_radius=request.bg_radius,
-            qr_radius=request.qr_radius,
-            compress_level=request.compress_level,
-            quantize_colors=request.quantize_colors,
-        )
+        config = QRConfig(**request.model_dump())
 
         # Check cache first
         logo_hash = None
@@ -265,11 +249,10 @@ async def generate_qr_form(
     dark_color: str = Form("#000000"),
     light_color: str = Form("#FFFFFF"),
     ec_level: str = Form("Q"),
-    eye_radius: float = Form(0.9),
-    eye_scale_x: float = Form(1.0),
-    eye_scale_y: float = Form(1.0),
-    eye_shape: str = Form("rect"),
-    eye_style: str = Form("standard"),
+    eye_frame: str = Form("square"),
+    eye_ball: str = Form("square"),
+    eye_radius: float = Form(0.5),
+    eye_color: str = Form(""),
     logo_scale: float = Form(0.22),
     bg_padding: int = Form(20),
     bg_radius: int = Form(28),
@@ -290,11 +273,10 @@ async def generate_qr_form(
         dark_color=dark_color,
         light_color=light_color,
         ec_level=ec_level,
+        eye_frame=eye_frame,
+        eye_ball=eye_ball,
         eye_radius=eye_radius,
-        eye_scale_x=eye_scale_x,
-        eye_scale_y=eye_scale_y,
-        eye_shape=eye_shape,
-        eye_style=eye_style,
+        eye_color=eye_color,
         logo_scale=logo_scale,
         bg_padding=bg_padding,
         bg_radius=bg_radius,
@@ -332,8 +314,10 @@ async def get_presets() -> dict[str, dict[str, Any]]:
                     "style": config.style,
                     "dark_color": config.dark_color,
                     "light_color": config.light_color,
-                    "eye_shape": config.eye_shape,
-                    "eye_style": config.eye_style,
+                    "eye_frame": config.eye_frame,
+                    "eye_ball": config.eye_ball,
+                    "eye_radius": config.eye_radius,
+                    "eye_color": config.eye_color,
                     "bg_radius": config.bg_radius,
                     "border": config.border,
                 },
@@ -364,8 +348,7 @@ async def get_available_styles() -> dict[str, Any]:
             "bars-vertical",
             "bars-horizontal",
         ],
-        "eye_shapes": ["rect", "rounded", "circle"],
-        "eye_styles": ["standard", "circle-ring"],
+        "eye_shapes": list(EYE_SHAPES),
         "error_correction_levels": ["L", "M", "Q", "H"],
         "size_limits": {"min": settings.MIN_QR_SIZE, "max": settings.MAX_QR_SIZE},
         "file_limits": {

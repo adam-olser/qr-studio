@@ -1,12 +1,13 @@
 """
 QR Code Generation Service
 
-Converts the CLI-based QR generation script into a service class
-for use in the FastAPI application.
+Renders styled QR codes with custom finder patterns ("eyes") and an optional
+centered logo.
 """
 
+import asyncio
 import io
-from typing import Tuple, Optional, Any
+from typing import Tuple, Optional, Union
 from dataclasses import dataclass
 
 from PIL import Image, ImageDraw, ImageColor
@@ -28,6 +29,11 @@ from qrcode.image.styles.moduledrawers import (
     HorizontalBarsDrawer,
 )
 
+EYE_SHAPES = ("square", "rounded", "circle")
+
+# Eyes are drawn this many times larger and downsampled, so curves are smooth.
+EYE_SUPERSAMPLE = 4
+
 
 @dataclass
 class QRConfig:
@@ -46,12 +52,11 @@ class QRConfig:
     light_color: str = "#FFFFFF"
     ec_level: str = "Q"  # L, M, Q, H
 
-    # Eye customization
-    eye_radius: float = 0.9
-    eye_scale_x: float = 1.0
-    eye_scale_y: float = 1.0
-    eye_shape: str = "rect"  # rect, rounded, circle
-    eye_style: str = "standard"  # standard, circle-ring
+    # Eyes (finder patterns): a 7x7 frame ring around a 3x3 ball
+    eye_frame: str = "square"  # square, rounded, circle
+    eye_ball: str = "square"  # square, rounded, circle
+    eye_radius: float = 0.5  # roundness of "rounded" shapes: 0 = square, 1 = fully round
+    eye_color: str = ""  # empty = same as dark_color
 
     # Logo settings
     logo_scale: float = 0.22
@@ -59,7 +64,7 @@ class QRConfig:
     bg_radius: int = 28
 
     # Output settings
-    qr_radius: int = 0
+    qr_radius: int = 0  # outer corner radius in px; corners become transparent
     compress_level: int = 9
     quantize_colors: int = 64
 
@@ -87,166 +92,85 @@ class QRGeneratorService:
     async def generate_qr_with_logo(
         self, config: QRConfig, logo_data: Optional[bytes] = None
     ) -> bytes:
-        """
-        Generate a QR code with optional logo overlay
-
-        Args:
-            config: QR generation configuration
-            logo_data: Optional logo image bytes
-
-        Returns:
-            PNG image data as bytes
-        """
+        """Generate a PNG QR code; rendering is CPU-bound so it runs off the event loop."""
         try:
-            # Generate the base QR code
-            qr_img = self._make_qr(config)
-
-            # If logo provided, compose with logo
-            if logo_data:
-                logo_img = self._load_logo_from_bytes(logo_data)
-                final_img = self._compose_with_logo(qr_img, logo_img, config)
-            else:
-                final_img = qr_img
-
-            # Convert to RGB and optimize
-            final_img = self._optimize_image(final_img, config)
-
-            # Return as bytes
-            return self._image_to_bytes(final_img, config)
-
+            return await asyncio.to_thread(self._render, config, logo_data)
         except Exception as e:
             raise ValueError(f"QR generation failed: {str(e)}")
+
+    def _render(self, config: QRConfig, logo_data: Optional[bytes]) -> bytes:
+        img = self._make_qr(config)
+        if logo_data:
+            img = self._compose_with_logo(img, self._load_logo_from_bytes(logo_data), config)
+        if config.qr_radius > 0:
+            img = self._round_corners(img, config.qr_radius)
+        return self._image_to_bytes(self._optimize_image(img, config), config)
 
     def _make_qr(self, config: QRConfig) -> Image.Image:
         """Create the base QR code with custom styling"""
         qr = qrcode.QRCode(
             version=None,
             error_correction=self._error_correction_levels[config.ec_level],
-            box_size=10,
             border=config.border,
         )
         qr.add_data(config.url)
         qr.make(fit=True)
 
-        # Convert colors to RGB
+        # Render at (or just above) the target size and downsample once: even
+        # module widths and smooth curves, instead of upscaling 10px modules.
+        # Box size must be even: the rounded drawer builds each module from
+        # int(box_size / 2) quarters and leaves a 1px seam when it's odd.
+        total_modules = qr.modules_count + 2 * config.border
+        box = max(10, -(-config.size // total_modules))
+        qr.box_size = box + box % 2
+
         dark_rgb = ImageColor.getcolor(config.dark_color, "RGB")
         light_rgb = ImageColor.getcolor(config.light_color, "RGB")
 
-        # Create styled QR image
         img = qr.make_image(
             image_factory=StyledPilImage,
             module_drawer=self._module_drawers.get(config.style, SquareModuleDrawer()),
             color_mask=SolidFillColorMask(back_color=light_rgb, front_color=dark_rgb),
         ).convert("RGBA")
 
-        # Add custom finder eyes
-        self._draw_custom_eyes(img, qr, dark_rgb, light_rgb, config)
+        self._draw_eyes(img, qr, config)
 
-        # Resize to target size
-        resized_img: Image.Image = img.resize(
-            (config.size, config.size), resample=Image.NEAREST
+        resized: Image.Image = img.resize(
+            (config.size, config.size), resample=Image.Resampling.LANCZOS
         )
-        return resized_img
+        return resized
 
-    def _draw_custom_eyes(
-        self,
-        img: Image.Image,
-        qr: qrcode.QRCode,
-        dark_rgb: Any,
-        light_rgb: Any,
-        config: QRConfig,
-    ) -> None:
-        """Draw custom finder pattern eyes"""
-        draw = ImageDraw.Draw(img)
-        modules = qr.modules_count
-        box_size = qr.box_size
-        border = qr.border
+    def _draw_eyes(self, img: Image.Image, qr: qrcode.QRCode, config: QRConfig) -> None:
+        """Replace the three finder patterns with styled eyes."""
+        box, border, n = qr.box_size, qr.border, qr.modules_count
+        light = ImageColor.getcolor(config.light_color, "RGBA")
+        color = ImageColor.getcolor(config.eye_color or config.dark_color, "RGBA")
+        mask = self._eye_mask(box, config)
 
-        outer = 7 * box_size
-        inner_w = 5 * box_size
-        core_w = 3 * box_size
+        for mx, my in ((0, 0), (n - 7, 0), (0, n - 7)):
+            x, y = (border + mx) * box, (border + my) * box
+            # Wipe the library's finder first, or its square corners show
+            # around round eyes.
+            img.paste(light, (x, y, x + 7 * box, y + 7 * box))
+            img.paste(color, (x, y), mask)
 
-        positions = [
-            (border * box_size, border * box_size),  # top-left
-            (
-                border * box_size + (modules - 7) * box_size,
-                border * box_size,
-            ),  # top-right
-            (
-                border * box_size,
-                border * box_size + (modules - 7) * box_size,
-            ),  # bottom-left
-        ]
+    def _eye_mask(self, box: int, config: QRConfig) -> Image.Image:
+        """
+        Alpha mask for one eye: a ring 1 module wide around a 3x3 ball, keeping
+        the 1:1:3:1:1 proportions scanners look for whatever the shape.
+        """
+        m = box * EYE_SUPERSAMPLE  # one module, supersampled
+        r = max(0.0, min(1.0, config.eye_radius))
+        mask = Image.new("L", (7 * m, 7 * m), 0)
+        draw = ImageDraw.Draw(mask)
 
-        sx = max(0.7, min(1.3, config.eye_scale_x))
-        sy = max(0.7, min(1.3, config.eye_scale_y))
-        r_px = int(max(0, config.eye_radius) * box_size)
+        frame_r = r * 3.5 * m
+        _fill_shape(draw, config.eye_frame, (0, 0, 7 * m - 1, 7 * m - 1), frame_r, 255)
+        # Inner radius shrinks by the ring width so the ring stays even.
+        _fill_shape(draw, config.eye_frame, (m, m, 6 * m - 1, 6 * m - 1), max(0.0, frame_r - m), 0)
+        _fill_shape(draw, config.eye_ball, (2 * m, 2 * m, 5 * m - 1, 5 * m - 1), r * 1.5 * m, 255)
 
-        for x, y in positions:
-            ow = int(outer * sx)
-            oh = int(outer * sy)
-            ox = x + (outer - ow) // 2
-            oy = y + (outer - oh) // 2
-
-            iw = int(inner_w * sx)
-            ih = int(inner_w * sy)
-            ix = x + box_size + (inner_w - iw) // 2
-            iy = y + box_size + (inner_w - ih) // 2
-
-            cw = int(core_w * sx)
-            ch = int(core_w * sy)
-            cx = x + 2 * box_size + (core_w - cw) // 2
-            cy = y + 2 * box_size + (core_w - ch) // 2
-
-            if config.eye_style == "circle-ring":
-                # iOS-style circular rings
-                ring_width = box_size
-                draw.ellipse([ox, oy, ox + ow, oy + oh], fill=dark_rgb)
-                draw.ellipse(
-                    [
-                        ox + ring_width,
-                        oy + ring_width,
-                        ox + ow - ring_width,
-                        oy + oh - ring_width,
-                    ],
-                    fill=light_rgb,
-                )
-
-                core_margin = int(1.5 * box_size)
-                draw.ellipse(
-                    [
-                        ox + core_margin,
-                        oy + core_margin,
-                        ox + ow - core_margin,
-                        oy + oh - core_margin,
-                    ],
-                    fill=dark_rgb,
-                )
-
-            elif config.eye_shape == "circle":
-                draw.ellipse([ox, oy, ox + ow, oy + oh], fill=dark_rgb)
-                draw.ellipse([ix, iy, ix + iw, iy + ih], fill=light_rgb)
-                draw.ellipse([cx, cy, cx + cw, cy + ch], fill=dark_rgb)
-
-            elif config.eye_shape == "rounded":
-                r_outer = min(r_px, min(ow, oh) // 2)
-                r_inner = min(r_px, min(iw, ih) // 2)
-                r_core = min(r_px, min(cw, ch) // 2)
-
-                draw.rounded_rectangle(
-                    (ox, oy, ox + ow, oy + oh), radius=r_outer, fill=dark_rgb
-                )
-                draw.rounded_rectangle(
-                    (ix, iy, ix + iw, iy + ih), radius=r_inner, fill=light_rgb
-                )
-                draw.rounded_rectangle(
-                    (cx, cy, cx + cw, cy + ch), radius=r_core, fill=dark_rgb
-                )
-
-            else:  # rect
-                draw.rectangle((ox, oy, ox + ow, oy + oh), fill=dark_rgb)
-                draw.rectangle((ix, iy, ix + iw, iy + ih), fill=light_rgb)
-                draw.rectangle((cx, cy, cx + cw, cy + ch), fill=dark_rgb)
+        return mask.resize((7 * box, 7 * box), resample=Image.Resampling.LANCZOS)
 
     def _load_logo_from_bytes(self, logo_data: bytes) -> Image.Image:
         """Load logo from bytes data"""
@@ -256,74 +180,65 @@ class QRGeneratorService:
     def _compose_with_logo(
         self, qr_img: Image.Image, logo_img: Image.Image, config: QRConfig
     ) -> Image.Image:
-        """Compose QR code with logo overlay"""
+        """Center the logo on a plate in the QR's background color"""
         qr_w, qr_h = qr_img.size
 
-        # Calculate logo size
         target_logo_w = int(qr_w * max(0.05, min(config.logo_scale, 0.35)))
         logo_aspect = logo_img.width / logo_img.height
         target_logo_h = int(target_logo_w / logo_aspect)
         logo_resized = logo_img.resize(
-            (target_logo_w, target_logo_h), resample=Image.LANCZOS
+            (target_logo_w, target_logo_h), resample=Image.Resampling.LANCZOS
         )
 
-        # Create rounded background for logo
         bg_w = target_logo_w + config.bg_padding * 2
         bg_h = target_logo_h + config.bg_padding * 2
         bg = self._draw_rounded_rect(
-            (bg_w, bg_h), config.bg_radius, (255, 255, 255, 255)
+            (bg_w, bg_h),
+            config.bg_radius,
+            config.light_color,
         )
 
         composed = qr_img.copy()
-
-        # Optional outer rounding of entire QR code
-        if config.qr_radius > 0:
-            mask = self._draw_rounded_rect(
-                (qr_w, qr_h), config.qr_radius, (255, 255, 255, 255)
-            )
-            rounded = Image.new("RGBA", (qr_w, qr_h), (255, 255, 255, 0))
-            rounded.alpha_composite(composed)
-            rounded = Image.composite(
-                rounded,
-                Image.new("RGBA", (qr_w, qr_h), (255, 255, 255, 255)),
-                mask.split()[3],
-            )
-            composed = rounded
-
-        # Center and composite logo
         center_x = (qr_w - bg_w) // 2
         center_y = (qr_h - bg_h) // 2
-
         composed.alpha_composite(bg, (center_x, center_y))
         composed.alpha_composite(
             logo_resized, (center_x + config.bg_padding, center_y + config.bg_padding)
         )
-
         return composed
+
+    def _round_corners(self, img: Image.Image, radius: int) -> Image.Image:
+        """Make the corners outside a rounded rectangle transparent"""
+        mask = self._draw_rounded_rect(img.size, radius).getchannel("A")
+        rounded = img.copy()
+        rounded.putalpha(mask)
+        return rounded
 
     def _draw_rounded_rect(
         self,
         size: Tuple[int, int],
         radius: int,
-        color: Tuple[int, int, int, int] = (255, 255, 255, 255),
+        color: Union[str, Tuple[int, int, int, int]] = "white",
     ) -> Image.Image:
         """Draw a rounded rectangle"""
         width, height = size
         bg = Image.new("RGBA", (width, height), (0, 0, 0, 0))
         draw = ImageDraw.Draw(bg)
-        draw.rounded_rectangle((0, 0, width, height), radius=radius, fill=color)
+        draw.rounded_rectangle((0, 0, width - 1, height - 1), radius=radius, fill=color)
         return bg
 
     def _optimize_image(self, img: Image.Image, config: QRConfig) -> Image.Image:
-        """Optimize image for file size"""
-        # Convert to RGB
-        image_to_save = img.convert("RGB")
+        """Optimize image for file size; keeps alpha only when corners are rounded"""
+        keep_alpha = config.qr_radius > 0
+        image_to_save = img.convert("RGBA" if keep_alpha else "RGB")
 
-        # Optional palette quantization
         if config.quantize_colors > 0:
             colors = max(2, min(256, config.quantize_colors))
             image_to_save = image_to_save.quantize(
-                colors=colors, method=Image.MEDIANCUT, dither=0
+                colors=colors,
+                # MEDIANCUT can't do RGBA; FASTOCTREE can
+                method=Image.Quantize.FASTOCTREE if keep_alpha else Image.Quantize.MEDIANCUT,
+                dither=Image.Dither.NONE,
             )
 
         return image_to_save
@@ -347,33 +262,35 @@ class QRGeneratorService:
                 style="square",
                 dark_color="#000000",
                 light_color="#FFFFFF",
-                eye_shape="rect",
-                eye_style="standard",
+                eye_frame="square",
+                eye_ball="square",
             ),
             "modern": QRConfig(
                 url="",
                 style="rounded",
                 dark_color="#1a1a1a",
                 light_color="#FFFFFF",
-                eye_shape="rect",
-                eye_style="standard",
+                eye_frame="rounded",
+                eye_ball="rounded",
+                eye_radius=0.6,
                 bg_radius=32,
             ),
             "dots": QRConfig(
                 url="",
                 style="dots",
-                dark_color="#2563eb",
+                dark_color="#1d4ed8",
                 light_color="#FFFFFF",
-                eye_shape="rect",
-                eye_style="standard",
+                eye_frame="circle",
+                eye_ball="circle",
             ),
             "retro": QRConfig(
                 url="",
                 style="square",
-                dark_color="#8b4513",
+                dark_color="#7c3f12",
                 light_color="#f5deb3",
-                eye_shape="rect",
-                eye_style="standard",
+                eye_frame="square",
+                eye_ball="rounded",
+                eye_radius=0.4,
                 bg_radius=8,
                 border=3,
             ),
@@ -382,22 +299,40 @@ class QRGeneratorService:
                 style="rounded",
                 dark_color="#ffffff",
                 light_color="#04070b",
-                eye_shape="rect",
-                eye_style="standard",
+                eye_frame="rounded",
+                eye_ball="circle",
+                eye_radius=0.5,
                 bg_radius=16,
                 border=4,
             ),
             "neon": QRConfig(
                 url="",
-                style="rounded",
+                style="dots",
                 dark_color="#00ff88",
-                light_color="#1a1a1a",
-                eye_shape="rect",
-                eye_style="standard",
+                light_color="#111111",
+                eye_frame="rounded",
+                eye_ball="rounded",
+                eye_radius=0.8,
+                eye_color="#ff3d9a",
                 bg_radius=20,
                 border=4,
             ),
         }
+
+
+def _fill_shape(
+    draw: ImageDraw.ImageDraw,
+    shape: str,
+    xy: Tuple[int, int, int, int],
+    radius: float,
+    fill: int,
+) -> None:
+    if shape == "circle":
+        draw.ellipse(xy, fill=fill)
+    elif shape == "rounded" and radius >= 1:
+        draw.rounded_rectangle(xy, radius=int(radius), fill=fill)
+    else:
+        draw.rectangle(xy, fill=fill)
 
 
 # Global service instance

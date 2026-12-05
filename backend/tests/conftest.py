@@ -17,8 +17,7 @@ from PIL import Image
 from app.main import app
 from app.core.config import Settings
 from app.core.cache import CacheManager, QRCache
-from app.services.qr_generator import QRGeneratorService
-from app.models.qr_request import QRGenerationRequest
+from app.services.qr_generator import QRConfig, QRGeneratorService
 
 
 @pytest.fixture(scope="session")
@@ -87,9 +86,9 @@ async def async_client() -> AsyncGenerator[AsyncClient, None]:
 
 
 @pytest.fixture
-def sample_qr_config() -> QRGenerationRequest:
+def sample_qr_config() -> QRConfig:
     """Sample QR configuration for testing."""
-    return QRGenerationRequest(
+    return QRConfig(
         url="https://example.com",
         size=512,
         border=4,
@@ -97,11 +96,9 @@ def sample_qr_config() -> QRGenerationRequest:
         dark_color="#000000",
         light_color="#FFFFFF",
         ec_level="M",
-        eye_radius=0.9,
-        eye_scale_x=1.0,
-        eye_scale_y=1.0,
-        eye_shape="rect",
-        eye_style="standard",
+        eye_frame="square",
+        eye_ball="square",
+        eye_radius=0.5,
         logo_scale=0.22,
         bg_padding=20,
         bg_radius=28,

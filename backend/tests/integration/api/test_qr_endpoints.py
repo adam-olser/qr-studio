@@ -10,6 +10,7 @@ from httpx import AsyncClient
 from PIL import Image
 
 from app.main import app
+from app.api.qr import QRGenerationRequest
 
 
 class TestQRGenerationEndpoints:
@@ -114,6 +115,24 @@ class TestQRGenerationEndpoints:
 
         assert response.status_code == 422  # Validation error
 
+    @pytest.mark.parametrize(
+        "field, value",
+        [("eye_frame", "hexagon"), ("eye_color", "nope"), ("dark_color", "nope")],
+    )
+    def test_generate_form_bad_input_is_422_not_500(
+        self, test_client: TestClient, field: str, value: str
+    ):
+        response = test_client.post(
+            "/api/v1/qr/generate-form",
+            data={"url": "https://example.com", field: value},
+        )
+        assert response.status_code == 422
+        assert response.json()["details"]["field"] == field
+
+    def test_encoded_url_keeps_query_string_intact(self):
+        url = "https://example.com/menu?table=12&lang=en"
+        assert QRGenerationRequest(url=url).url == url
+
     def test_generate_qr_invalid_logo_file(
         self, test_client: TestClient, invalid_image_bytes: bytes
     ):
@@ -207,8 +226,7 @@ class TestQRStylesEndpoint:
         styles_data = response.json()
 
         assert "styles" in styles_data
-        assert "eye_shapes" in styles_data
-        assert "eye_styles" in styles_data
+        assert styles_data["eye_shapes"] == ["square", "rounded", "circle"]
         assert "error_correction_levels" in styles_data
 
         # Check styles list

@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError as PydanticValidationError
 
-from .exceptions import QRStudioException, QRStudioHTTPException
+from .exceptions import QRStudioException, QRStudioHTTPException, ValidationError
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +19,18 @@ async def qr_studio_exception_handler(
     request: Request, exc: QRStudioException
 ) -> JSONResponse:
     """Handle custom QR Studio exceptions"""
+    if isinstance(exc, ValidationError):
+        # Bad input from the caller, not a server fault
+        logger.warning(f"Validation error: {exc.message}")
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            content={
+                "message": exc.message,
+                "error_code": "VALIDATION_ERROR",
+                "details": {**exc.details, "field": exc.field},
+            },
+        )
+
     logger.error(f"QR Studio Exception: {exc.message}", extra={"details": exc.details})
 
     return JSONResponse(
