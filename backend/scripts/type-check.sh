@@ -5,13 +5,9 @@ set -e
 
 echo "🔍 Running mypy type checking..."
 
-# Run mypy on all application modules
+# Check the whole package so new or removed modules need no edit here
 python3 -m mypy \
-    app/main.py \
-    app/api/ \
-    app/core/ \
-    app/models/ \
-    app/services/ \
+    app \
     --ignore-missing-imports \
     --show-error-codes \
     --show-column-numbers
