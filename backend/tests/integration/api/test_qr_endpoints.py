@@ -407,16 +407,12 @@ class TestQREndpointsErrorHandling:
         """Test QR generation when service raises error."""
         mock_generate.side_effect = Exception("Service error")
 
-        payload = {
-            "url": "https://example.com",
-            "size": 512,
-        }
-
-        response = await async_client.post("/api/v1/qr/generate", json=payload)
+        response = await async_client.post(
+            "/api/v1/qr/generate-form", data={"url": "https://example.com", "size": "512"}
+        )
 
         assert response.status_code == 500
-        error_data = response.json()
-        assert "error_code" in error_data
+        assert "error_code" in response.json()
 
     def test_validate_url_missing_parameter(self, test_client: TestClient):
         """Test URL validation without URL parameter."""

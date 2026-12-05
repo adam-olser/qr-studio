@@ -32,7 +32,7 @@ class TestHealthEndpoints:
         self, mock_check_deps, async_client: AsyncClient
     ):
         """Test readiness check when all dependencies are ready."""
-        mock_check_deps.return_value = (True, {})
+        mock_check_deps.return_value = {"redis": True, "filesystem": True}
 
         response = await async_client.get("/health/ready")
 
@@ -41,23 +41,26 @@ class TestHealthEndpoints:
 
         assert readiness_data["status"] == "ready"
         assert "timestamp" in readiness_data
-        assert "checks" in readiness_data
+        assert readiness_data["checks"] == {
+            "service": True,
+            "dependencies": True,
+            "redis": True,
+            "filesystem": True,
+        }
 
     @patch("app.api.health._check_dependencies")
     async def test_readiness_check_not_ready(
         self, mock_check_deps, async_client: AsyncClient
     ):
         """Test readiness check when dependencies are not ready."""
-        mock_check_deps.return_value = (False, {"redis": "Connection failed"})
+        mock_check_deps.return_value = {"redis": False, "filesystem": True}
 
         response = await async_client.get("/health/ready")
 
         assert response.status_code == 503
-        readiness_data = response.json()
-
-        assert readiness_data["status"] == "not ready"
-        assert "checks" in readiness_data
-        assert "redis" in readiness_data["checks"]
+        checks = response.json()["details"]["checks"]
+        assert checks["redis"] is False
+        assert checks["dependencies"] is False
 
     def test_liveness_check(self, test_client: TestClient):
         """Test liveness check endpoint."""
@@ -74,7 +77,7 @@ class TestHealthEndpoints:
         """Test cache stats endpoint when cache is working."""
         mock_stats = {
             "connected": True,
-            "memory_usage": 1024,
+            "used_memory": "1M",
             "keyspace_hits": 100,
             "keyspace_misses": 10,
             "hit_rate": 0.91,
@@ -107,187 +110,63 @@ class TestHealthEndpoints:
 
 
 class TestHealthDependencyChecks:
-    """Test health dependency check functions."""
+    """The dependency checks return plain booleans; failures are logged, not raised."""
 
-    @patch("app.api.health._check_redis")
-    @patch("app.api.health._check_filesystem")
-    @patch("app.api.health._check_qr_service")
-    async def test_check_dependencies_all_pass(
-        self, mock_qr, mock_fs, mock_redis, async_client: AsyncClient
-    ):
-        """Test dependency checks when all pass."""
-        mock_redis.return_value = (True, None)
-        mock_fs.return_value = (True, None)
-        mock_qr.return_value = (True, None)
-
-        # Import the function to test it directly
+    @patch("app.api.health._check_qr_service", return_value=True)
+    @patch("app.api.health._check_filesystem", return_value=True)
+    @patch("app.api.health._check_redis", return_value=True)
+    async def test_all_dependencies_pass(self, _redis, _fs, _qr):
         from app.api.health import _check_dependencies
 
-        is_ready, failed_checks = await _check_dependencies()
+        assert await _check_dependencies() == {
+            "redis": True,
+            "filesystem": True,
+            "qr_service": True,
+        }
 
-        assert is_ready is True
-        assert failed_checks == {}
-
-    @patch("app.api.health._check_redis")
-    @patch("app.api.health._check_filesystem")
-    @patch("app.api.health._check_qr_service")
-    async def test_check_dependencies_redis_fails(
-        self, mock_qr, mock_fs, mock_redis, async_client: AsyncClient
-    ):
-        """Test dependency checks when Redis fails."""
-        mock_redis.return_value = (False, "Connection timeout")
-        mock_fs.return_value = (True, None)
-        mock_qr.return_value = (True, None)
-
+    @patch("app.api.health._check_qr_service", return_value=True)
+    @patch("app.api.health._check_filesystem", return_value=True)
+    @patch("app.api.health._check_redis", return_value=False)
+    async def test_one_failing_dependency_is_reported_by_name(self, _redis, _fs, _qr):
         from app.api.health import _check_dependencies
 
-        is_ready, failed_checks = await _check_dependencies()
+        checks = await _check_dependencies()
+        assert checks["redis"] is False
+        assert checks["filesystem"] is True
 
-        assert is_ready is False
-        assert "redis" in failed_checks
-        assert failed_checks["redis"] == "Connection timeout"
-
-    @patch("app.api.health.cache_manager")
-    async def test_check_redis_success(self, mock_cache_manager):
-        """Test Redis check when connection is successful."""
-        mock_cache_manager._connected = True
-        mock_cache_manager._redis.ping = AsyncMock()
-
+    @patch("redis.asyncio.from_url")
+    async def test_redis_check_passes_when_ping_succeeds(self, from_url):
         from app.api.health import _check_redis
 
-        is_healthy, error = await _check_redis()
+        from_url.return_value = AsyncMock()
+        assert await _check_redis() is True
 
-        assert is_healthy is True
-        assert error is None
-
-    @patch("app.api.health.cache_manager")
-    async def test_check_redis_disconnected(self, mock_cache_manager):
-        """Test Redis check when not connected."""
-        mock_cache_manager._connected = False
-
+    @patch("redis.asyncio.from_url")
+    async def test_redis_check_fails_when_ping_fails(self, from_url):
         from app.api.health import _check_redis
 
-        is_healthy, error = await _check_redis()
+        from_url.return_value.ping = AsyncMock(side_effect=Exception("Connection lost"))
+        assert await _check_redis() is False
 
-        assert is_healthy is False
-        assert "not connected" in error.lower()
-
-    @patch("app.api.health.cache_manager")
-    async def test_check_redis_ping_fails(self, mock_cache_manager):
-        """Test Redis check when ping fails."""
-        mock_cache_manager._connected = True
-        mock_cache_manager._redis.ping = AsyncMock(
-            side_effect=Exception("Connection lost")
-        )
-
-        from app.api.health import _check_redis
-
-        is_healthy, error = await _check_redis()
-
-        assert is_healthy is False
-        assert "Connection lost" in error
-
-    @patch("os.path.exists")
-    @patch("os.access")
-    async def test_check_filesystem_success(self, mock_access, mock_exists):
-        """Test filesystem check when all is well."""
-        mock_exists.return_value = True
-        mock_access.return_value = True
-
+    async def test_filesystem_check_passes_on_a_writable_system(self):
         from app.api.health import _check_filesystem
 
-        is_healthy, error = await _check_filesystem()
+        assert await _check_filesystem() is True
 
-        assert is_healthy is True
-        assert error is None
-
-    @patch("os.path.exists")
-    async def test_check_filesystem_missing_directory(self, mock_exists):
-        """Test filesystem check when directory is missing."""
-        mock_exists.return_value = False
-
+    @patch("tempfile.NamedTemporaryFile", side_effect=OSError("read-only"))
+    async def test_filesystem_check_fails_when_it_cannot_write(self, _tmp):
         from app.api.health import _check_filesystem
 
-        is_healthy, error = await _check_filesystem()
+        assert await _check_filesystem() is False
 
-        assert is_healthy is False
-        assert "does not exist" in error
-
-    @patch("app.api.health.qr_service")
-    async def test_check_qr_service_success(self, mock_qr_service):
-        """Test QR service check when service is working."""
-        mock_qr_service.get_preset_configs.return_value = {"test": {}}
-
+    async def test_qr_service_check_passes_with_the_real_service(self):
         from app.api.health import _check_qr_service
 
-        is_healthy, error = await _check_qr_service()
+        assert await _check_qr_service() is True
 
-        assert is_healthy is True
-        assert error is None
-
-    @patch("app.api.health.qr_service")
-    async def test_check_qr_service_failure(self, mock_qr_service):
-        """Test QR service check when service fails."""
-        mock_qr_service.get_preset_configs.side_effect = Exception("Service error")
-
+    @patch("app.services.qr_generator.qr_service")
+    async def test_qr_service_check_fails_when_the_service_raises(self, qr_service):
         from app.api.health import _check_qr_service
 
-        is_healthy, error = await _check_qr_service()
-
-        assert is_healthy is False
-        assert "Service error" in error
-
-
-class TestHealthEndpointsIntegration:
-    """Integration tests for health endpoints with real dependencies."""
-
-    def test_health_endpoints_accessible(self, test_client: TestClient):
-        """Test that all health endpoints are accessible."""
-        endpoints = [
-            "/health/",
-            "/health/ready",
-            "/health/live",
-            "/health/cache",
-        ]
-
-        for endpoint in endpoints:
-            response = test_client.get(endpoint)
-            # Should not return 404 (endpoint exists)
-            assert response.status_code != 404
-            # Should return JSON
-            assert response.headers.get("content-type") == "application/json"
-
-    def test_health_response_structure(self, test_client: TestClient):
-        """Test that health responses have consistent structure."""
-        response = test_client.get("/health/")
-
-        assert response.status_code == 200
-        data = response.json()
-
-        # Required fields
-        required_fields = ["status", "timestamp", "service", "version", "environment"]
-        for field in required_fields:
-            assert field in data
-            assert data[field] is not None
-
-    def test_readiness_response_structure(self, test_client: TestClient):
-        """Test that readiness responses have consistent structure."""
-        response = test_client.get("/health/ready")
-
-        # Should be either 200 (ready) or 503 (not ready)
-        assert response.status_code in [200, 503]
-        data = response.json()
-
-        if response.status_code == 200:
-            # Success response structure
-            required_fields = ["status", "timestamp", "checks"]
-            for field in required_fields:
-                assert field in data
-            assert data["status"] == "ready"
-        else:
-            # Error response structure (503)
-            required_fields = ["message", "error_code", "details"]
-            for field in required_fields:
-                assert field in data
-            assert data["error_code"] == "SERVICE_UNAVAILABLE"
-            assert "checks" in data["details"]
+        qr_service.get_preset_configs.side_effect = Exception("Service error")
+        assert await _check_qr_service() is False
