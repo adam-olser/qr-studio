@@ -4,7 +4,7 @@ QR Code Generation API Endpoints
 
 import io
 import logging
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from typing import Optional, Dict, Any
 from fastapi import APIRouter, UploadFile, File, Form
 from fastapi.responses import StreamingResponse
@@ -332,6 +332,26 @@ async def get_presets() -> dict[str, dict[str, Any]]:
     except Exception as e:
         logger.error(f"Failed to get presets: {str(e)}", exc_info=True)
         raise QRGenerationException(f"Failed to get presets: {str(e)}")
+
+
+_thumbnails: Dict[str, bytes] = {}  # presets are static, so render each once per process
+
+
+@router.get("/presets/{name}/thumbnail", response_class=StreamingResponse)
+async def get_preset_thumbnail(name: str) -> StreamingResponse:
+    """A small rendering of a preset, so the UI can show what it looks like."""
+    preset = qr_service.get_preset_configs().get(name)
+    if preset is None:
+        raise BadRequestException(f"Unknown preset: {name}")
+    if name not in _thumbnails:
+        _thumbnails[name] = await qr_service.generate_qr_with_logo(
+            replace(preset, url="https://example.com", size=240, quantize_colors=0)
+        )
+    return StreamingResponse(
+        io.BytesIO(_thumbnails[name]),
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
 
 
 @router.get("/styles")

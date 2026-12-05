@@ -32,3 +32,20 @@ test("applying a preset updates the generated QR", async ({ page }) => {
   await expect(page.getByAltText("QR Code Preview")).toBeVisible({ timeout: 10000 });
   await expect(page).toHaveScreenshot("preset-applied.png");
 });
+
+test("a Wi-Fi code is built from fields", async ({ page }) => {
+  await page.getByRole("tab", { name: "Wi-Fi" }).click();
+  await page.getByLabel("Network name").fill("Cafe");
+
+  const request = page.waitForRequest("**/api/v1/qr/generate-form");
+  await page.getByLabel("Password").fill("hunter2");
+  const body = (await request).postData() ?? "";
+  expect(body).toContain("WIFI:T:WPA;S:Cafe;P:hunter2;;");
+  await expect(page.getByAltText("QR Code Preview")).toBeVisible({ timeout: 10000 });
+});
+
+test("scan check warns about a tight quiet zone", async ({ page }) => {
+  await page.getByText("Size and file").click();
+  await page.getByLabel("Quiet zone").press("Home");
+  await expect(page.getByText(/Quiet zone 0 modules/)).toBeVisible();
+});
