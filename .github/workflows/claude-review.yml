@@ -1,5 +1,6 @@
 # AI code review. It needs two things only the repository owner can set up:
-#   1. the ANTHROPIC_API_KEY repository secret
+#   1. the CLAUDE_CODE_OAUTH_TOKEN repository secret: run `claude setup-token` locally
+#      (Claude Pro or Max) and paste the result. It draws on that subscription's usage.
 #   2. the Claude GitHub App installed on this repository (run /install-github-app in Claude Code)
 # Until the secret exists every step is skipped and the job succeeds.
 #
@@ -26,17 +27,17 @@ jobs:
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     env:
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
     steps:
-      - if: ${{ env.ANTHROPIC_API_KEY != '' }}
+      - if: ${{ env.CLAUDE_CODE_OAUTH_TOKEN != '' }}
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 1
 
-      - if: ${{ env.ANTHROPIC_API_KEY != '' }}
+      - if: ${{ env.CLAUDE_CODE_OAUTH_TOKEN != '' }}
         uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           prompt: |
             REPO: ${{ github.repository }}
             PR NUMBER: ${{ github.event.pull_request.number }}

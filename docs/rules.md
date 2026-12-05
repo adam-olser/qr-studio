@@ -53,7 +53,7 @@ Every rule names what enforces it. A rule enforced only by review is a smell: pr
 
 ## 3. Automated review
 
-`claude-review` runs an AI review on each non-draft PR from this repository. It reads `CLAUDE.md` and this file, and comments only on bugs, rule violations (quoting the number), security problems and untested behavior changes. It never pushes and cannot run the PR's code. Setup (repository owner): add the `ANTHROPIC_API_KEY` secret and install the Claude GitHub App. Until the secret exists the workflow skips itself.
+`claude-review` runs an AI review on each non-draft PR from this repository. It reads `CLAUDE.md` and this file, and comments only on bugs, rule violations (quoting the number), security problems and untested behavior changes. It never pushes and cannot run the PR's code. Setup (repository owner): run `claude setup-token` (Claude Pro or Max), save the result as the `CLAUDE_CODE_OAUTH_TOKEN` secret and install the Claude GitHub App. Reviews draw on that subscription's usage. Until the secret exists the workflow skips itself.
 
 ## 4. Known gaps
 
