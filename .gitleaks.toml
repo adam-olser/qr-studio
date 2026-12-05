@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Documented placeholders, never real credentials"
+paths = ['''^env\.example$''', '''^backend/\.env\.example$''']
