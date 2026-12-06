@@ -520,6 +520,7 @@ async def check_abuse_protection(
         # Check system resources
         resources = await resource_monitor.check_resources()
         if resource_monitor.should_throttle(resources):
+            emit("service.overloaded", {"route": request.url.path})
             return False, JSONResponse(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 content={
@@ -534,6 +535,7 @@ async def check_abuse_protection(
         if "/qr/generate" in path:
             allowed, reason = cost_protection.check_limits("qr_generations")
             if not allowed:
+                emit("abuse.rate_limited", {"reason": reason, "route": path})
                 return False, JSONResponse(
                     status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                     content={"message": reason, "error_code": "COST_LIMIT_EXCEEDED"},
