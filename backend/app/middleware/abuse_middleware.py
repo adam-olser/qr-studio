@@ -42,7 +42,10 @@ class AbuseProtectionMiddleware(BaseHTTPMiddleware):
                 not settings.ENABLE_ABUSE_PROTECTION
             )
             
-            if settings.ENABLE_ABUSE_PROTECTION and not is_test_env:
+            # Health probes are exempt: blocking one gets a healthy service restarted
+            is_monitoring = request.url.path.startswith("/health")
+
+            if settings.ENABLE_ABUSE_PROTECTION and not is_test_env and not is_monitoring:
                 # Apply abuse protection checks
                 is_allowed, error_response = await check_abuse_protection(request)
                 if not is_allowed and error_response:

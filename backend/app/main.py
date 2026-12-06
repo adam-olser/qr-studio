@@ -9,6 +9,7 @@ from .core.config import settings
 from .core.error_handlers import setup_error_handlers
 from .core.security import SecurityMiddleware, RateLimiter
 from .core.cache import init_cache, close_cache
+from .core.webhook_lab import emit
 from .middleware.abuse_middleware import AbuseProtectionMiddleware
 
 # Configure logging
@@ -24,6 +25,9 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     logger.info("Starting QR Studio API...")
     await init_cache()
+    # A restart or cold start is the usual reason a client sees a 503 from the
+    # platform, and the app cannot report its own downtime: this marks the end of it.
+    emit("service.started", {"env": settings.ENV})
     logger.info("QR Studio API started successfully")
     yield
     logger.info("Shutting down QR Studio API...")

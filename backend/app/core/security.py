@@ -14,6 +14,7 @@ from starlette.responses import Response
 
 from .config import settings
 from .exceptions import BadRequestException
+from .webhook_lab import emit
 
 logger = logging.getLogger(__name__)
 
@@ -101,11 +102,22 @@ class SecurityMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: Any) -> Response:
         """Process request with security checks"""
 
+        # Monitoring must never be limited: a 429 on the health check makes the
+        # platform restart a healthy service.
+        if request.url.path.startswith("/health"):
+            response = await call_next(request)
+            self._add_security_headers(response)
+            return response  # type: ignore
+
         # Get client identifier
         client_ip = self._get_client_ip(request)
 
         # Apply rate limiting
         if not await self._check_rate_limit(request, client_ip):
+            emit(
+                "abuse.rate_limited",
+                {"reason": "Rate limit exceeded", "route": request.url.path},
+            )
             return Response(
                 content='{"message": "Rate limit exceeded", "error_code": "RATE_LIMIT_EXCEEDED"}',
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -114,6 +126,10 @@ class SecurityMiddleware(BaseHTTPMiddleware):
 
         # Security headers check
         if not self._validate_request_headers(request):
+            emit(
+                "request.rejected",
+                {"reason": "Invalid request headers", "route": request.url.path},
+            )
             return Response(
                 content='{"message": "Invalid request headers", "error_code": "INVALID_HEADERS"}',
                 status_code=status.HTTP_400_BAD_REQUEST,

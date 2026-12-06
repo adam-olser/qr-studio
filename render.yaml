@@ -24,10 +24,12 @@ services:
         value: "https://yourusername.github.io"
       - key: MAX_FILE_SIZE
         value: "5242880"
+      # Per client address, all routes except /health. Must be generous: one page
+      # load plus editing is dozens of requests.
       - key: RATE_LIMIT_REQUESTS
-        value: "100"
+        value: "200"
       - key: RATE_LIMIT_WINDOW
-        value: "3600"
+        value: "60"
       # Abuse Protection Settings
       - key: ENABLE_ABUSE_PROTECTION
         value: "true"

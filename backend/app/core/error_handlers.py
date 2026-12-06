@@ -11,6 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError as PydanticValidationError
 
 from .exceptions import QRStudioException, QRStudioHTTPException, ValidationError
+from .webhook_lab import emit
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +33,7 @@ async def qr_studio_exception_handler(
         )
 
     logger.error(f"QR Studio Exception: {exc.message}", extra={"details": exc.details})
+    emit("http.server_error", {"status": 500, "route": request.url.path, "error": type(exc).__name__})
 
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -140,6 +142,8 @@ async def generic_exception_handler(request: Request, exc: Exception) -> JSONRes
             "request_method": request.method,
         },
     )
+
+    emit("http.server_error", {"status": 500, "route": request.url.path, "error": type(exc).__name__})
 
     # Don't expose internal error details in production
     if request.app.state.settings.ENV == "production":
