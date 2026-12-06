@@ -11,11 +11,10 @@ Read this with `docs/rules.md`. The rules say what must stay true; this says how
  │                 │         │           │   ▼                                     │
  │              services ────┼───────────┼─▶ api (routes: validate, call, respond) │
  │          (axios client)   │           │   ▼                                     │
- └───────────────────────────┘           │ services (qr_generator, qr_svg,          │
-                                         │           webhook_lab)                  │
+ └───────────────────────────┘           │ services (qr_generator, qr_svg)         │
                                          │   ▼                                     │
                                          │ core (config, cache, validators,        │
-                                         │       exceptions, security)             │
+                                         │   exceptions, security, webhook_lab)    │
                                          └──────────┬──────────────────────────────┘
                                                     ▼
                                             Redis (cache, rate limits)
@@ -30,8 +29,8 @@ One FastAPI process family and one static single-page app. There is no database:
 | `main` | app wiring: CORS, middleware, routers, startup | composition only |
 | `api` | `qr.py` (generate, presets, thumbnails, styles, validate-url), `health.py`, `admin.py` | validate input, call one service, map the result; no rendering |
 | `middleware` | abuse protection (rate limits, IP blocking) | uses `core` |
-| `services` | `qr_generator.py` (PNG), `qr_svg.py` (SVG), `webhook_lab.py` (outbound events) | no web framework, no Redis; pure rendering |
-| `core` | settings, cache, validators, exceptions, error handlers, security helpers | no imports from the layers above |
+| `services` | `qr_generator.py` (PNG), `qr_svg.py` (SVG) | no web framework, no Redis; pure rendering |
+| `core` | settings, cache, validators, exceptions, error handlers, security helpers, `webhook_lab.py` (outbound events) | no imports from the layers above |
 
 Enforced by import-linter; see rules 1–2 for the one known exception.
 

@@ -10,7 +10,7 @@ import httpx
 import pytest
 
 from app.core.config import settings
-from app.services import webhook_lab
+from app.core import webhook_lab
 
 INGEST_URL = "https://lab.example.org/api/v1/ingest/whk_secretingestkey"
 

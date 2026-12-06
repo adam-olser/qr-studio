@@ -11,7 +11,7 @@ from typing import Any, Dict, Optional, Set
 
 import httpx
 
-from ..core.config import settings
+from .config import settings
 
 logger = logging.getLogger(__name__)
 
