@@ -139,7 +139,9 @@ def _report_failure(exc: Exception, request: QRGenerationRequest) -> None:
 
 
 async def generate_qr(
-    request: QRGenerationRequest, logo: Optional[UploadFile] = File(None)
+    request: QRGenerationRequest,
+    logo: Optional[UploadFile] = File(None),
+    preview: bool = False,
 ) -> StreamingResponse:
     """
     Generate a QR code with optional logo overlay.
@@ -216,8 +218,13 @@ async def generate_qr(
 
             # Cache the result
             # After the response is on its way: the caller never waits on Redis
-            cache_task = BackgroundTask(qr_cache.set_qr_code, config_dict, qr_bytes, logo_hash)
-            logger.info(f"QR code generated and cached, size: {len(qr_bytes)} bytes")
+            # Previews are one-offs (every slider tick is a new config): reading the
+            # cache is free, but storing them only fills Redis with entries nobody reuses.
+            if not preview:
+                cache_task = BackgroundTask(
+                    qr_cache.set_qr_code, config_dict, qr_bytes, logo_hash
+                )
+            logger.info(f"QR code generated, size: {len(qr_bytes)} bytes")
 
         # Metadata only: the encoded URL is user data and never leaves this service
         emit(
@@ -278,6 +285,7 @@ async def generate_qr_form(
     compress_level: int = Form(6),
     format: str = Form("png"),
     quantize_colors: int = Form(64),
+    preview: bool = Form(False),
     logo: Optional[UploadFile] = File(None),
 ) -> StreamingResponse:
     """
@@ -306,7 +314,7 @@ async def generate_qr_form(
     )
 
     # Use the main generation function
-    return await generate_qr(request, logo)
+    return await generate_qr(request, logo, preview)
 
 
 @router.get("/presets")

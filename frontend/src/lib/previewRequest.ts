@@ -11,5 +11,6 @@ export function previewRequest(config: QRConfig): QRGenerationRequest {
     size: Math.min(config.size, PREVIEW_MAX_SIZE),
     compress_level: 1, // fastest PNG encode; file size doesn't matter on screen
     format: "png",
+    preview: true,
   };
 }
