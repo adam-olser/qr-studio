@@ -16,6 +16,19 @@ from app.api.qr import QRGenerationRequest
 class TestQRGenerationEndpoints:
     """Test QR generation API endpoints."""
 
+    @pytest.mark.parametrize("preview, stored", [("true", 0), ("false", 1)])
+    def test_only_real_renders_are_cached(
+        self, test_client: TestClient, preview: str, stored: int
+    ):
+        with patch("app.api.qr.qr_cache.set_qr_code", new=AsyncMock()) as store:
+            response = test_client.post(
+                "/api/v1/qr/generate-form",
+                data={"url": "https://example.com", "size": "256", "preview": preview},
+            )
+
+        assert response.status_code == 200
+        assert store.await_count == stored
+
     def test_generate_qr_form_endpoint(self, test_client: TestClient):
         """Test QR generation with form data."""
         form_data = {

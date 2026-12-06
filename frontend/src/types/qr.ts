@@ -74,6 +74,8 @@ export interface QRGenerationRequest {
   compress_level?: number;
   quantize_colors?: number;
   format?: OutputFormat;
+  /** A throwaway render for the on-screen preview; the server won't cache it. */
+  preview?: boolean;
 }
 
 export interface QRGenerationResponse {
