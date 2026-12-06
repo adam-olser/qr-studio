@@ -16,27 +16,6 @@ from app.api.qr import QRGenerationRequest
 class TestQRGenerationEndpoints:
     """Test QR generation API endpoints."""
 
-    def test_generate_qr_json_endpoint(self, test_client: TestClient):
-        """Test QR generation with JSON payload."""
-        payload = {
-            "request": {
-                "url": "https://example.com",
-                "size": 512,
-                "style": "rounded",
-                "dark_color": "#000000",
-                "light_color": "#FFFFFF",
-                "ec_level": "M",
-            }
-        }
-
-        response = test_client.post("/api/v1/qr/generate", json=payload)
-
-        # The JSON endpoint expects multipart/form-data, not JSON
-        # So this should return a validation error
-        assert response.status_code == 422
-        error_data = response.json()
-        assert "details" in error_data
-
     def test_generate_qr_form_endpoint(self, test_client: TestClient):
         """Test QR generation with form data."""
         form_data = {
@@ -78,42 +57,22 @@ class TestQRGenerationEndpoints:
         assert response.headers["content-type"] == "image/png"
         assert len(response.content) > 0
 
-    def test_generate_qr_invalid_url(self, test_client: TestClient):
-        """Test QR generation with invalid URL."""
-        payload = {
-            "url": "",  # Empty URL
-            "size": 512,
-        }
+    @pytest.mark.parametrize(
+        "form",
+        [
+            {"url": ""},
+            {"url": "https://example.com", "size": "50"},
+            {"url": "https://example.com", "dark_color": "invalid-color"},
+        ],
+    )
+    def test_generate_qr_invalid_input_is_422(self, test_client: TestClient, form):
+        response = test_client.post("/api/v1/qr/generate-form", data=form)
 
-        response = test_client.post("/api/v1/qr/generate", json=payload)
+        assert response.status_code == 422
+        assert "error_code" in response.json()
 
-        assert response.status_code == 422  # Validation error
-        error_data = response.json()
-        assert "details" in error_data  # Our custom error handler uses "details"
-        assert "error_code" in error_data
-
-    def test_generate_qr_invalid_size(self, test_client: TestClient):
-        """Test QR generation with invalid size."""
-        payload = {
-            "url": "https://example.com",
-            "size": 50,  # Too small
-        }
-
-        response = test_client.post("/api/v1/qr/generate", json=payload)
-
-        assert response.status_code == 422  # Validation error
-
-    def test_generate_qr_invalid_color(self, test_client: TestClient):
-        """Test QR generation with invalid color."""
-        payload = {
-            "url": "https://example.com",
-            "size": 512,
-            "dark_color": "invalid-color",
-        }
-
-        response = test_client.post("/api/v1/qr/generate", json=payload)
-
-        assert response.status_code == 422  # Validation error
+    def test_json_generate_route_is_gone(self, test_client: TestClient):
+        assert test_client.post("/api/v1/qr/generate", json={}).status_code in (404, 405)
 
     @pytest.mark.parametrize(
         "field, value",
@@ -379,26 +338,12 @@ class TestQREndpointsErrorHandling:
 
     def test_generate_qr_missing_url(self, test_client: TestClient):
         """Test QR generation without URL."""
-        payload = {
-            "size": 512,
-        }
-
-        response = test_client.post("/api/v1/qr/generate", json=payload)
+        response = test_client.post("/api/v1/qr/generate-form", data={"size": "512"})
 
         assert response.status_code == 422
         error_data = response.json()
         assert "details" in error_data  # Our custom error handler uses "details"
         assert "error_code" in error_data
-
-    def test_generate_qr_malformed_json(self, test_client: TestClient):
-        """Test QR generation with malformed JSON."""
-        response = test_client.post(
-            "/api/v1/qr/generate",
-            data="invalid-json",
-            headers={"content-type": "application/json"},
-        )
-
-        assert response.status_code == 422
 
     @patch("app.api.qr.qr_service.generate_qr_with_logo")
     async def test_generate_qr_service_error(
@@ -447,11 +392,6 @@ class TestQREndpointsErrorHandling:
 
 class TestHTTPMethodValidation:
     """Test HTTP method validation for all endpoints."""
-
-    def test_generate_qr_wrong_method_get(self, test_client: TestClient):
-        """Test QR generation endpoint with GET method."""
-        response = test_client.get("/api/v1/qr/generate")
-        assert response.status_code == 405  # Method Not Allowed
 
     def test_generate_qr_form_wrong_method_get(self, test_client: TestClient):
         """Test QR generation form endpoint with GET method."""

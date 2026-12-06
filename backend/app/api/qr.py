@@ -138,12 +138,14 @@ def _report_failure(exc: Exception, request: QRGenerationRequest) -> None:
     emit("qr.failed", {"error": type(exc).__name__, "style": request.style, "size": request.size})
 
 
-@router.post("/generate", response_class=StreamingResponse)
 async def generate_qr(
     request: QRGenerationRequest, logo: Optional[UploadFile] = File(None)
 ) -> StreamingResponse:
     """
-    Generate a QR code with optional logo overlay
+    Generate a QR code with optional logo overlay.
+
+    Not a route itself: POST /generate-form is the one endpoint, because a
+    request body plus a file upload cannot both be a JSON body.
 
     Returns the QR code as a PNG image stream.
 
