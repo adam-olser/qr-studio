@@ -292,10 +292,14 @@ class TestStalledRedis:
         import time
 
         async def handle(reader, writer):
-            await reader.read(1024)
-            writer.write(b"+PONG\r\n")  # answer the connect-time ping only
-            await writer.drain()
-            await asyncio.sleep(60)
+            while data := await reader.read(1024):
+                if b"PING" in data:
+                    writer.write(b"+PONG\r\n")
+                elif b"GET" in data or b"SET\r\n$3\r\nk" in data:
+                    await asyncio.sleep(60)  # stall real commands
+                else:
+                    writer.write(b"+OK\r\n")
+                await writer.drain()
 
         server = await asyncio.start_server(handle, "127.0.0.1", 0)
         port = server.sockets[0].getsockname()[1]
