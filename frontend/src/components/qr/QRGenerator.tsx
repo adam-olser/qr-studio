@@ -4,7 +4,7 @@
  * Orchestrates URL input, design controls, logo upload and the live preview.
  */
 
-import { useEffect, useState, useCallback, useRef, type ReactNode } from "react";
+import { useEffect, useState, useCallback, type ReactNode } from "react";
 import { Card, CardContent } from "../ui/card";
 import { Button } from "../ui/button";
 import { PayloadForm } from "./PayloadForm";
@@ -39,6 +39,7 @@ export function QRGenerator() {
     presetsLoading,
     urlValidation,
     isValidatingUrl,
+    isStale,
 
     // Actions
     updateConfig,
@@ -107,9 +108,6 @@ export function QRGenerator() {
     };
   }, []);
 
-  // Ref to track the last generated config to prevent infinite loops
-  const lastGeneratedConfigRef = useRef<string>("");
-
   // Load presets only after backend is confirmed up
   useEffect(() => {
     if (!backendWaking) {
@@ -132,28 +130,6 @@ export function QRGenerator() {
     }
   }, [config.url]); // Removed validateURL dependency to prevent infinite loop
 
-  // Auto-generate QR when URL is valid or config changes (with debouncing)
-  useEffect(() => {
-    // Every config field affects the image, so hash the whole thing
-    const configHash = JSON.stringify({ ...config, logo: logoFile?.name ?? null });
-    if (configHash === lastGeneratedConfigRef.current) return;
-
-    if (config.url.trim() && urlValidation?.valid && !isGenerating && !error) {
-      const timer = setTimeout(() => {
-        lastGeneratedConfigRef.current = configHash;
-        generateQR();
-      }, 800); // Longer delay to avoid too frequent generations
-
-      return () => clearTimeout(timer);
-    }
-  }, [config, logoFile, urlValidation?.valid, isGenerating, error]);
-
-  const handleQuickPreset = (presetName: string) => {
-    // Clear the config hash to ensure regeneration with new preset
-    lastGeneratedConfigRef.current = "";
-    applyPreset(presetName);
-  };
-
   const handleDownload = async () => {
     const filename = `qr_${Date.now()}_${config.size}x${config.size}.${format}`;
     await downloadQR(filename, format);
@@ -161,7 +137,6 @@ export function QRGenerator() {
 
   const handleReset = () => {
     setResetKey((k) => k + 1); // clears the payload form
-    lastGeneratedConfigRef.current = "";
     resetConfig();
     clearError();
   };
@@ -184,8 +159,6 @@ export function QRGenerator() {
   // Memoize the onChange handler to prevent unnecessary re-renders
   const handleUrlChange = useCallback(
     (url: string) => {
-      // Clear the last generated config when URL changes
-      lastGeneratedConfigRef.current = "";
       updateConfig({ url });
     },
     [updateConfig]
@@ -251,7 +224,6 @@ export function QRGenerator() {
                   onChange={handleUrlChange}
                   validation={urlValidation}
                   isValidating={isValidatingUrl}
-                  disabled={isGenerating}
                 />
               </CardContent>
             </Card>
@@ -266,7 +238,7 @@ export function QRGenerator() {
                         key={key}
                         type="button"
                         aria-pressed={selectedPreset === key}
-                        onClick={() => handleQuickPreset(key)}
+                        onClick={() => applyPreset(key)}
                         disabled={presetsLoading}
                         className={`flex flex-col items-center gap-1.5 rounded-lg border p-1.5 text-xs font-medium transition-colors hover:bg-accent disabled:opacity-50 ${
                           selectedPreset === key ? "border-2 border-primary" : ""
@@ -289,7 +261,6 @@ export function QRGenerator() {
             <StyleControls
               config={config}
               onConfigChange={updateConfig}
-              disabled={isGenerating}
               logoSummary={logoFile?.name ?? "None"}
               logoSection={
                 <LogoUpload
@@ -302,7 +273,6 @@ export function QRGenerator() {
                   onBgPaddingChange={(padding) => updateConfig({ bg_padding: padding })}
                   bgRadius={config.bg_radius}
                   onBgRadiusChange={(radius) => updateConfig({ bg_radius: radius })}
-                  disabled={isGenerating}
                 />
               }
             />
@@ -338,7 +308,7 @@ export function QRGenerator() {
                       alt="QR Code Preview"
                       onError={() => setImgError(true)}
                       className={`w-full h-full object-contain transition-opacity ${
-                        isGenerating ? "opacity-40" : ""
+                        isGenerating || isStale ? "opacity-40" : ""
                       }`}
                     />
                   )
@@ -349,8 +319,8 @@ export function QRGenerator() {
                     }
                     body={
                       urlValidation?.valid
-                        ? "Your QR code will appear here in a moment"
-                        : "We'll validate your URL automatically"
+                        ? "Finish your settings, then press Generate"
+                        : "We'll validate it automatically"
                     }
                   />
                 ) : (
@@ -366,6 +336,24 @@ export function QRGenerator() {
                   {config.size}×{config.size} px · {config.style} · EC {config.ec_level}
                   {logoFile && ` · logo ${Math.round(config.logo_scale * 100)}%`}
                 </p>
+                {isStale && (
+                  <p className="text-xs text-muted-foreground">
+                    Settings changed. Generate to update the preview.
+                  </p>
+                )}
+                <Button
+                  onClick={generateQR}
+                  disabled={!canGenerate}
+                  variant={!previewUrl || isStale ? "default" : "outline"}
+                  className="w-full"
+                >
+                  {isGenerating ? (
+                    <Spinner className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <QrCode className="h-4 w-4 mr-2" />
+                  )}
+                  {previewUrl ? "Update preview" : "Generate"}
+                </Button>
                 <div className="flex gap-2">
                   <Button
                     variant="outline"
@@ -400,7 +388,7 @@ export function QRGenerator() {
                   </div>
                   <Button
                     onClick={handleDownload}
-                    disabled={!previewUrl || isGenerating}
+                    disabled={!canGenerate}
                     className="flex-1"
                   >
                     <Download className="h-4 w-4 mr-2" />
@@ -409,12 +397,6 @@ export function QRGenerator() {
                 </div>
               </div>
             </Card>
-
-            {canGenerate && (!previewUrl || error) && (
-              <Button onClick={generateQR} variant="outline" className="order-3 w-full lg:order-none">
-                Generate now
-              </Button>
-            )}
 
             <Card className="order-3 lg:order-none">
               <CardContent className="p-5 space-y-3">
