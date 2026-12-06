@@ -32,7 +32,7 @@ from ..core.validators import (
 )
 from ..core.security import sanitize_input, FileUploadSecurity
 from ..core.cache import qr_cache
-from ..services.webhook_lab import emit
+from ..core.webhook_lab import emit
 
 
 router = APIRouter(tags=["qr"])

@@ -18,7 +18,7 @@ from starlette.responses import JSONResponse
 
 from .config import settings
 from .cache import cache_manager
-from ..services.webhook_lab import emit
+from .webhook_lab import emit
 
 logger = logging.getLogger(__name__)
 

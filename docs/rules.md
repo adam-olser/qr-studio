@@ -15,7 +15,7 @@ Every rule names what enforces it. A rule enforced only by review is a smell: pr
 | # | Rule | Enforced by |
 |---|---|---|
 | **Structure and layering** | | |
-| 1 | Backend dependency direction is `main -> (api, middleware) -> services -> core`. One known exception: `core/abuse_protection` imports `services/webhook_lab`; move `webhook_lab` into `core` when next touched. | CI `architecture`: import-linter (`backend/.importlinter`) |
+| 1 | Backend dependency direction is `main -> (api, middleware) -> services -> core`. No exceptions. | CI `architecture`: import-linter (`backend/.importlinter`) |
 | 2 | `services` never import `fastapi`, `starlette` or `redis` directly. (`core/exceptions` imports `fastapi`, and services reach it indirectly; allowed for now.) | import-linter |
 | 3 | Frontend direction is `components -> hooks -> services -> (lib, types)`. `lib`, `types` and `components/ui` are leaves. No cycles. | CI `architecture`: dependency-cruiser (`frontend/.dependency-cruiser.cjs`) |
 | 4 | `axios` is imported only by `services/qrClient.ts`. Known exception: the health probe in `QRGenerator` uses global `fetch` (it needs its own retry and abort handling). | dependency-cruiser for axios; **review** for `fetch` |
