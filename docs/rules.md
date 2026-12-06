@@ -35,7 +35,7 @@ Every rule names what enforces it. A rule enforced only by review is a smell: pr
 | 15 | No secrets in the repository; `env.example` holds placeholders only. | CI `security`: gitleaks |
 | **Testing** | | |
 | 16 | Backend tests live in `tests/unit` and `tests/integration`; frontend tests in `__tests__` beside the code; browser tests in `frontend/e2e`. | convention |
-| 17 | No skipped tests and no `.only` for in-scope behavior. | **review** (see §4) |
+| 17 | No skipped tests and no `.only` for in-scope behavior. | backend: `tests/conftest.py` turns any skip into a failure; frontend: Playwright `forbidOnly` in CI, `.skip` by **review** |
 | 18 | A bug fix starts with a failing test. | **review**, and the AI reviewer is told to ask |
 | 19 | Screenshot baselines: `darwin` is generated locally; `linux` is taken from the CI run's own screenshots, never from a local render. | CI `e2e-test` |
 | **Dependencies and supply chain** | | |
@@ -59,7 +59,6 @@ Every rule names what enforces it. A rule enforced only by review is a smell: pr
 
 - **Dependency audits are advisory (rule 21).** `npm audit --omit=dev` reports 16 findings (1 critical, 9 high) and `pip-audit` reports advisories for `starlette`, `urllib3`, `anyio`, `ecdsa` and others. Upgrade, then remove `continue-on-error` in `security.yml`.
 - **Dependency review is advisory.** It needs the repository's dependency graph, which is currently off (Settings > Advanced Security). Enable it, then remove `continue-on-error` in `security.yml`.
-- **Skipped tests (rule 17)** are not machine-checked. A `pytest.ini` with the wrong section header made pytest ignore its own config and silently skip 54 async tests (fixed in #7). Candidate check: fail on `PytestUnhandledCoroutineWarning` and on any skip.
 - **No frontend lint or formatter, and no Python formatter.** `tsc` and `mypy` are the only static checks beyond the layering rules.
 - **`POST /api/v1/qr/generate` cannot succeed** (a body model plus a file parameter makes FastAPI require a multipart `request` field); only `/generate-form` works.
 - **Branch protection** is not configured. Recommended: require `architecture`, `backend-test`, `frontend-test`, `e2e-test`, `pr-title` and `secrets`; squash-merge only; linear history; no force-push.
