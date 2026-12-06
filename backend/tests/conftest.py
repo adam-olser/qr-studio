@@ -186,3 +186,13 @@ INVALID_HEX_COLORS = [
     "#1234567",  # Too long
     "red",  # Named color
 ]
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """A skipped test is a failure: skips once hid 54 async tests."""
+    outcome = yield
+    report = outcome.get_result()
+    if report.skipped and not hasattr(report, "wasxfail"):
+        report.outcome = "failed"
+        report.longrepr = "skipped tests are not allowed (docs/rules.md, rule 17)"
