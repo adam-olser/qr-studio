@@ -282,3 +282,30 @@ class TestQRCache:
         different_data = b"different-logo-data"
         hash3 = qr_cache_instance.generate_logo_hash(different_data)
         assert hash1 != hash3
+
+
+class TestStalledRedis:
+    """A Redis that connects, then stops answering, must not slow requests down."""
+
+    async def test_stalled_redis_costs_one_short_timeout_then_is_skipped(self):
+        import asyncio
+        import time
+
+        async def handle(reader, writer):
+            await reader.read(1024)
+            writer.write(b"+PONG\r\n")  # answer the connect-time ping only
+            await writer.drain()
+            await asyncio.sleep(60)
+
+        server = await asyncio.start_server(handle, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+        manager = CacheManager(f"redis://127.0.0.1:{port}")
+        try:
+            assert await manager.connect()
+            start = time.monotonic()
+            assert await manager.get("k") is None  # times out once
+            assert await manager.set("k", 1) is False  # breaker open: instant
+            assert await manager.get("k") is None
+            assert time.monotonic() - start < 2
+        finally:
+            server.close()
