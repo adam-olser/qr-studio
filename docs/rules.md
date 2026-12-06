@@ -40,7 +40,7 @@ Every rule names what enforces it. A rule enforced only by review is a smell: pr
 | 19 | Screenshot baselines: `darwin` is generated locally; `linux` is taken from the CI run's own screenshots, never from a local render. | CI `e2e-test` |
 | **Dependencies and supply chain** | | |
 | 20 | Every GitHub Action is pinned by commit SHA with a version comment. | CI `architecture` |
-| 21 | Production dependencies have no known high or critical vulnerability. | CI `security`: **advisory** today (§4) |
+| 21 | Production dependencies have no known high or critical vulnerability. | CI `security`: `npm audit --omit=dev --audit-level=high` and `pip-audit`, both blocking |
 | 22 | A new dependency needs a one-line justification in the PR. | PR template, review |
 | **Process** | | |
 | 23 | Conventional Commits with a scope from the closed list; the PR title is checked because it becomes the squash commit. | CI `pr-title` |
@@ -57,7 +57,7 @@ Every rule names what enforces it. A rule enforced only by review is a smell: pr
 
 ## 4. Known gaps
 
-- **Dependency audits are advisory (rule 21).** `npm audit --omit=dev` reports 16 findings (1 critical, 9 high) and `pip-audit` reports advisories for `starlette`, `urllib3`, `anyio`, `ecdsa` and others. Upgrade, then remove `continue-on-error` in `security.yml`.
+- **Dev-only dependencies are not audited.** `npm audit` still reports findings in the test and build toolchain (vitest 0.34 / vite 5: `tinypool`, `esbuild`, `glob`, `minimatch`). They never ship; upgrade vitest and vite together, then audit without `--omit=dev`.
 - **Dependency review is advisory.** It needs the repository's dependency graph, which is currently off (Settings > Advanced Security). Enable it, then remove `continue-on-error` in `security.yml`.
 - **Skipped tests (rule 17)** are not machine-checked. A `pytest.ini` with the wrong section header made pytest ignore its own config and silently skip 54 async tests (fixed in #7). Candidate check: fail on `PytestUnhandledCoroutineWarning` and on any skip.
 - **No frontend lint or formatter, and no Python formatter.** `tsc` and `mypy` are the only static checks beyond the layering rules.
