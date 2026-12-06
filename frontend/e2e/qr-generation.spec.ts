@@ -95,3 +95,18 @@ test("nothing is generated until asked, and inputs never lock", async ({ page })
   await expect(page.getByLabel("First name")).toHaveValue("AdaX");
   expect(generated).toBe(1);
 });
+
+test("a toast says the service is waking up until the health check answers", async ({ page }) => {
+  let up = false;
+  await page.route("**/health/", (route) =>
+    up
+      ? route.fulfill({ status: 200, contentType: "application/json", body: '{"status":"ok"}' })
+      : route.abort()
+  );
+  await page.goto("/");
+
+  const toast = page.getByRole("status").filter({ hasText: "Service is waking up" });
+  await expect(toast).toBeVisible();
+  up = true;
+  await expect(toast).toBeHidden({ timeout: 15000 });
+});

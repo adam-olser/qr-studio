@@ -166,6 +166,24 @@ export function QRGenerator() {
 
   return (
     <div className="min-h-screen">
+      {/* Cold-start toast: fixed, so it stays visible wherever the page is scrolled */}
+      {backendWaking && (
+        <div
+          role="status"
+          className="fixed bottom-4 left-4 right-4 z-50 mx-auto flex max-w-md items-start gap-3 rounded-lg border bg-card p-4 text-sm shadow-md animate-in slide-in-from-bottom-2 duration-200 sm:left-auto sm:right-4 sm:mx-0"
+        >
+          <Spinner className="h-4 w-4 mt-0.5 shrink-0 animate-spin text-muted-foreground" />
+          <p>
+            <span className="font-medium">Service is waking up.</span>{" "}
+            <span className="text-muted-foreground">
+              The backend runs on Render's free tier and can take up to 60
+              seconds to start after being idle. Your request will go through
+              once it's ready.
+            </span>
+          </p>
+        </div>
+      )}
+
       {/* Error toast */}
       {error && (
         <div
@@ -198,21 +216,6 @@ export function QRGenerator() {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-8 space-y-6">
-        {/* Backend wake-up banner */}
-        {backendWaking && (
-          <div className="flex items-start gap-3 px-4 py-3 border rounded-lg bg-card text-sm">
-            <Spinner className="h-4 w-4 mt-0.5 shrink-0 animate-spin text-muted-foreground" />
-            <p>
-              <span className="font-medium">Service is waking up.</span>{" "}
-              <span className="text-muted-foreground">
-                The backend runs on Render's free tier and can take up to 60
-                seconds to start after being idle. Your request will go through
-                once it's ready.
-              </span>
-            </p>
-          </div>
-        )}
-
         {/* Phones: one column with the preview pinned on top. Desktop: two columns. */}
         <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:gap-8 lg:items-start">
           {/* Left: configuration */}
