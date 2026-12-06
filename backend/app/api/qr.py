@@ -8,6 +8,7 @@ from dataclasses import asdict, replace
 from typing import Optional, Dict, Any
 from fastapi import APIRouter, UploadFile, File, Form
 from fastapi.responses import StreamingResponse
+from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field, ValidationInfo, field_validator
 
 from ..services.qr_generator import EYE_SHAPES, QRConfig, qr_service
@@ -193,6 +194,7 @@ async def generate_qr(
         config_dict = asdict(config)
         cached_qr = await qr_cache.get_qr_code(config_dict, logo_hash)
         cache_hit = bool(cached_qr)
+        cache_task = None
 
         if cached_qr:
             logger.info(f"QR code served from cache, size: {len(cached_qr)} bytes")
@@ -211,7 +213,8 @@ async def generate_qr(
                 raise QRGenerationException("QR code generation returned empty result")
 
             # Cache the result
-            await qr_cache.set_qr_code(config_dict, qr_bytes, logo_hash)
+            # After the response is on its way: the caller never waits on Redis
+            cache_task = BackgroundTask(qr_cache.set_qr_code, config_dict, qr_bytes, logo_hash)
             logger.info(f"QR code generated and cached, size: {len(qr_bytes)} bytes")
 
         # Metadata only: the encoded URL is user data and never leaves this service
@@ -229,6 +232,7 @@ async def generate_qr(
         return StreamingResponse(
             io.BytesIO(qr_bytes),
             media_type="image/svg+xml" if config.format == "svg" else "image/png",
+            background=cache_task,
             headers={
                 "Content-Disposition": f"attachment; filename=qr_code_{request.size}x{request.size}.{config.format}",
                 "Cache-Control": "no-cache, no-store, must-revalidate",

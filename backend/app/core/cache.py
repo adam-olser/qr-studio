@@ -3,6 +3,7 @@ Caching utilities for QR Studio
 """
 
 import json
+import time
 import hashlib
 import logging
 from typing import Optional, Any, Dict, Union
@@ -23,6 +24,7 @@ class CacheManager:
         self.redis_url = redis_url or settings.REDIS_URL
         self._redis: Optional[redis.Redis] = None
         self._connected = False
+        self._down_until = 0.0  # circuit breaker: skip Redis until this time
 
     async def connect(self) -> bool:
         """
@@ -36,9 +38,11 @@ class CacheManager:
                 self.redis_url,
                 encoding="utf-8",
                 decode_responses=True,
-                socket_connect_timeout=5,
-                socket_timeout=5,
-                retry_on_timeout=True,
+                # The cache is an optimisation: fail fast rather than make a
+                # request wait on a slow Redis.
+                socket_connect_timeout=1,
+                socket_timeout=0.5,
+                retry_on_timeout=False,
                 health_check_interval=30,
             )
 
@@ -52,6 +56,13 @@ class CacheManager:
             logger.warning(f"Failed to connect to Redis: {str(e)}")
             self._connected = False
             return False
+
+    def _available(self) -> bool:
+        return bool(self._connected and self._redis) and time.monotonic() >= self._down_until
+
+    def _trip(self) -> None:
+        """After a failure, skip Redis for 30 s instead of timing out on every call."""
+        self._down_until = time.monotonic() + 30
 
     async def disconnect(self) -> None:
         """Disconnect from Redis"""
@@ -93,7 +104,7 @@ class CacheManager:
         Returns:
             Cached value or None
         """
-        if not self._connected or not self._redis:
+        if self._redis is None or not self._available():
             return None
 
         try:
@@ -103,6 +114,7 @@ class CacheManager:
             return None
 
         except Exception as e:
+            self._trip()
             logger.warning(f"Cache get error for key {key}: {str(e)}")
             return None
 
@@ -121,7 +133,7 @@ class CacheManager:
         Returns:
             True if set successfully
         """
-        if not self._connected or not self._redis:
+        if self._redis is None or not self._available():
             return False
 
         try:
@@ -130,6 +142,7 @@ class CacheManager:
             return bool(result)
 
         except Exception as e:
+            self._trip()
             logger.warning(f"Cache set error for key {key}: {str(e)}")
             return False
 
