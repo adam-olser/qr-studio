@@ -91,6 +91,10 @@ curl "http://localhost:8000/api/v1/qr/validate-url?url=https://example.com"
 - **API Docs**: Available at `/docs` endpoint
 - **Live Demo**: [QR Studio](https://adam-olser.github.io/qr-studio/)
 
+## Contributing
+
+Read [docs/architecture.md](docs/architecture.md) and [docs/rules.md](docs/rules.md) first. Every rule there names the check that enforces it, and PR titles follow Conventional Commits.
+
 ## License
 
 MIT License
