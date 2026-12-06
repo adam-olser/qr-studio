@@ -4,7 +4,7 @@
  * Custom React hook that manages QR code generation state and operations
  */
 
-import { useState, useCallback, useRef, useEffect } from "react";
+import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import {
   QRConfig,
   QRGenerationRequest,
@@ -38,6 +38,9 @@ interface UseQRGenerationState {
   // URL validation
   urlValidation: URLValidationResponse | null;
   isValidatingUrl: boolean;
+
+  // The preview no longer matches the current settings
+  isStale: boolean;
 }
 
 interface UseQRGenerationActions {
@@ -98,6 +101,13 @@ export function useQRGeneration(
   const [urlValidation, setUrlValidation] =
     useState<URLValidationResponse | null>(null);
   const [isValidatingUrl, setIsValidatingUrl] = useState(false);
+
+  // Everything that changes the image, to tell whether the preview is out of date
+  const currentKey = useMemo(
+    () => JSON.stringify({ ...config, logo: logoFile?.name ?? null }),
+    [config, logoFile]
+  );
+  const [generatedKey, setGeneratedKey] = useState<string | null>(null);
 
   // Refs for cleanup
   const previewUrlRef = useRef<string | null>(null);
@@ -221,6 +231,7 @@ export function useQRGeneration(
       );
 
       setLastGeneratedBlob(blob);
+      setGeneratedKey(JSON.stringify({ ...config, logo: logoFile?.name ?? null }));
 
       const newPreviewUrl = qrClient.createPreviewURL(blob);
       setPreviewUrl(newPreviewUrl);
@@ -331,6 +342,7 @@ export function useQRGeneration(
     presetsLoading,
     urlValidation,
     isValidatingUrl,
+    isStale: previewUrl !== null && generatedKey !== currentKey,
 
     // Actions
     updateConfig,

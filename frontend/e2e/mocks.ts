@@ -45,7 +45,7 @@ export async function mockBackend(page: Page) {
   await page.route("**/api/v1/qr/validate-url*", (route) => {
     const url = new URL(route.request().url()).searchParams.get("url") || "";
     // The real backend also accepts plain text; Wi-Fi payloads are the one non-URL case tested
-    const valid = /^(https?:\/\/|WIFI:).+/i.test(url);
+    const valid = /^(https?:\/\/|WIFI:|BEGIN:VCARD)[\s\S]+/i.test(url);
     route.fulfill({
       status: 200,
       contentType: "application/json",
