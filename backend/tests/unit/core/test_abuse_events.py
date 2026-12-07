@@ -53,3 +53,15 @@ async def test_a_rate_limited_request_emits_the_reason_and_route_but_not_the_ip(
         {"reason": "QR generation rate limit exceeded", "route": "/api/v1/qr/generate"},
     )
     assert ip not in repr(emit.call_args)
+
+
+def test_the_render_budget_comes_from_settings_and_stops_at_the_cap(monkeypatch):
+    from app.core import abuse_protection as ap
+
+    monkeypatch.setattr(ap.settings, "COST_HOURLY_QR_LIMIT", 2)
+    guard = ap.CostProtection()
+
+    assert guard.check_limits("qr_generations") == (True, "")
+    assert guard.check_limits("qr_generations") == (True, "")
+    allowed, reason = guard.check_limits("qr_generations")
+    assert allowed is False and "Hourly limit" in reason

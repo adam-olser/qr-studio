@@ -416,14 +416,14 @@ class CostProtection:
 
     def __init__(self) -> None:
         self.daily_limits = {
-            "qr_generations": 10000,  # Max QR codes per day
+            "qr_generations": settings.COST_DAILY_QR_LIMIT,  # Max QR codes per day
             "file_uploads": 1000,  # Max file uploads per day
             "api_calls": 100000,  # Max API calls per day
             "bandwidth_mb": 10000,  # Max bandwidth per day (MB)
         }
 
         self.hourly_limits = {
-            "qr_generations": 1000,
+            "qr_generations": settings.COST_HOURLY_QR_LIMIT,
             "file_uploads": 100,
             "api_calls": 10000,
             "bandwidth_mb": 1000,
