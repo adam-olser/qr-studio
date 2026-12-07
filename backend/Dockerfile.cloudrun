@@ -1,0 +1,22 @@
+# Production image for Cloud Run (any container host works).
+# Pillow ships its own image libraries in its wheels, so no system packages.
+FROM python:3.11-slim
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    ENV=production
+
+WORKDIR /app
+
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+
+COPY app ./app
+
+RUN useradd -r -u 1000 qruser
+USER qruser
+
+# One process: Cloud Run scales by adding instances, and renders run in threads.
+# $PORT is set by Cloud Run (8080); the shell form expands it.
+CMD exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8080} --no-server-header

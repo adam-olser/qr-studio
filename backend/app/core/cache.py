@@ -33,6 +33,10 @@ class CacheManager:
         Returns:
             True if connection successful
         """
+        if not self.redis_url:
+            logger.info("No REDIS_URL: running without a cache")
+            return False
+
         try:
             self._redis = redis.from_url(
                 self.redis_url,

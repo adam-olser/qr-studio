@@ -86,7 +86,7 @@ Two columns on desktop (controls, then a sticky preview with the scan check). On
 | Part | Where | Notes |
 |---|---|---|
 | Frontend | GitHub Pages | built in `deploy-frontend`; `VITE_API_URL` points at the backend |
-| Backend | Render (free plan) | `render.yaml`: gunicorn with two uvicorn workers; first request after idle is a cold start, which the UI's wake-up banner covers |
+| Backend | Render (free plan), moving to Cloud Run: see [deploy-gcp.md](deploy-gcp.md) | `render.yaml`: gunicorn with two uvicorn workers; first request after idle is a cold start, which the UI's wake-up banner covers |
 | Cache | Redis | optional; used for QR bytes, presets, URL validation and rate limits |
 | Local | `docker-compose.yml` | frontend :5173, backend :8000 |
 
