@@ -1,20 +1,22 @@
 services:
   - type: web
     name: qr-studio-backend
-    env: python
+    runtime: python
     region: oregon
     plan: free
-    runtime: python-3.11
     buildCommand: |
       cd backend
       pip install -r requirements.txt
     startCommand: |
       cd backend
       gunicorn app.main:app -w 2 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:$PORT
-    healthCheckPath: /health
+    healthCheckPath: /health/
     envVars:
       - key: ENV
         value: production
+      # Render picks the Python version from this variable, not from `runtime`
+      - key: PYTHON_VERSION
+        value: "3.11.9"
       - key: REDIS_URL
         fromService:
           type: redis
