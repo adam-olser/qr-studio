@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     # Abuse protection settings
     ENABLE_ABUSE_PROTECTION: bool = True
     MAX_CONCURRENT_REQUESTS: int = 5  # per IP
+    # Cost guard for free tiers: renders per process, all clients together. Cloud Run's
+    # free 180k vCPU-seconds a month covers about 4000 one-second renders a day on two
+    # instances; real renders take 0.1 to 1 s.
+    COST_DAILY_QR_LIMIT: int = 2000
+    COST_HOURLY_QR_LIMIT: int = 300
     DAILY_QR_LIMIT: int = 1000  # QR codes per day per IP
     HOURLY_QR_LIMIT: int = 100  # QR codes per hour per IP
     DAILY_API_LIMIT: int = 10000  # API calls per day per IP

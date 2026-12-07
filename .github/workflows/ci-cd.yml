@@ -276,7 +276,7 @@ jobs:
             WEBHOOK_LAB_INGEST_URL=qr-studio-webhook-lab-url:latest
           flags: >-
             --allow-unauthenticated --cpu=1 --memory=1Gi --concurrency=8
-            --min-instances=0 --max-instances=3 --cpu-boost --timeout=60
+            --min-instances=0 --max-instances=2 --cpu-throttling --cpu-boost --timeout=60
             --service-account=qr-studio-run@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
 
       - name: Smoke test
