@@ -2,6 +2,7 @@
 Admin endpoints for monitoring and management
 """
 
+import hmac
 import logging
 from typing import Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, status, Request
@@ -27,8 +28,14 @@ def verify_admin_token(
     In production, use proper authentication
     """
     # Simple token check - in production, use proper JWT validation
-    expected_token = getattr(settings, "ADMIN_TOKEN", "admin-secret-token")
-    if credentials.credentials != expected_token:
+    expected_token = settings.ADMIN_TOKEN
+    if "change-this" in expected_token:
+        # A placeholder is a published secret: the admin API stays shut until it is replaced
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Admin API disabled: ADMIN_TOKEN is not configured",
+        )
+    if not hmac.compare_digest(credentials.credentials.encode(), expected_token.encode()):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid admin token",

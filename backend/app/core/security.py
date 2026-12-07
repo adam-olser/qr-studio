@@ -14,6 +14,7 @@ from starlette.responses import Response
 
 from .config import settings
 from .exceptions import BadRequestException
+from .client_ip import client_address
 from .webhook_lab import emit
 
 logger = logging.getLogger(__name__)
@@ -110,7 +111,7 @@ class SecurityMiddleware(BaseHTTPMiddleware):
             return response  # type: ignore
 
         # Get client identifier
-        client_ip = self._get_client_ip(request)
+        client_ip = client_address(request)
 
         # Apply rate limiting
         if not await self._check_rate_limit(request, client_ip):
@@ -143,21 +144,6 @@ class SecurityMiddleware(BaseHTTPMiddleware):
         self._add_security_headers(response)
 
         return response  # type: ignore
-
-    def _get_client_ip(self, request: Request) -> str:
-        """Get client IP address with proxy support"""
-        # Check for forwarded headers (be careful with these in production)
-        forwarded_for = request.headers.get("X-Forwarded-For")
-        if forwarded_for:
-            # Take the first IP in the chain
-            return forwarded_for.split(",")[0].strip()
-
-        real_ip = request.headers.get("X-Real-IP")
-        if real_ip:
-            return real_ip
-
-        # Fallback to direct connection IP
-        return request.client.host if request.client else "unknown"
 
     async def _check_rate_limit(self, request: Request, client_ip: str) -> bool:
         """Check rate limits for the request"""
@@ -194,12 +180,12 @@ class SecurityMiddleware(BaseHTTPMiddleware):
                 length = int(content_length)
                 if length > 50 * 1024 * 1024:  # 50MB max
                     logger.warning(
-                        f"Request too large: {length} bytes from {self._get_client_ip(request)}"
+                        f"Request too large: {length} bytes from {client_address(request)}"
                     )
                     return False
             except ValueError:
                 logger.warning(
-                    f"Invalid Content-Length header from {self._get_client_ip(request)}"
+                    f"Invalid Content-Length header from {client_address(request)}"
                 )
                 return False
 
@@ -208,7 +194,7 @@ class SecurityMiddleware(BaseHTTPMiddleware):
         suspicious_patterns = ["sqlmap", "nikto", "nmap", "masscan", "zap"]
         if any(pattern in user_agent for pattern in suspicious_patterns):
             logger.warning(
-                f"Suspicious User-Agent: {user_agent} from {self._get_client_ip(request)}"
+                f"Suspicious User-Agent: {user_agent} from {client_address(request)}"
             )
             return False
 

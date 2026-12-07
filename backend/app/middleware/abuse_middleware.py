@@ -13,6 +13,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 
 from ..core.abuse_protection import check_abuse_protection, advanced_rate_limiter
+from ..core.client_ip import client_address
 from ..core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -30,7 +31,7 @@ class AbuseProtectionMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: Any) -> Response:
         """Process request with abuse protection"""
         start_time = time.time()
-        client_ip = self._get_client_ip(request)
+        client_ip = client_address(request)
 
         try:
             # Skip abuse protection in testing environment
@@ -97,21 +98,6 @@ class AbuseProtectionMiddleware(BaseHTTPMiddleware):
                         "error_code": "INTERNAL_ERROR",
                     },
                 )
-
-    def _get_client_ip(self, request: Request) -> str:
-        """Get client IP address with proxy support"""
-        # Check for forwarded headers (be careful with these in production)
-        forwarded_for = request.headers.get("X-Forwarded-For")
-        if forwarded_for:
-            # Take the first IP in the chain
-            return forwarded_for.split(",")[0].strip()
-
-        real_ip = request.headers.get("X-Real-IP")
-        if real_ip:
-            return real_ip
-
-        # Fallback to direct connection IP
-        return request.client.host if request.client else "unknown"
 
     async def _record_request_metrics(
         self,
