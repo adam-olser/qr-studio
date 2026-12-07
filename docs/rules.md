@@ -40,7 +40,7 @@ Every rule names what enforces it. A rule enforced only by review is a smell: pr
 | 19 | Screenshot baselines: `darwin` is generated locally; `linux` is taken from the CI run's own screenshots, never from a local render. | CI `e2e-test` |
 | **Dependencies and supply chain** | | |
 | 20 | Every GitHub Action is pinned by commit SHA with a version comment. | CI `architecture` |
-| 21 | Production dependencies have no known high or critical vulnerability. | CI `security`: `npm audit --omit=dev --audit-level=high` and `pip-audit`, both blocking |
+| 21 | No dependency has a known high or critical vulnerability. | CI `security`: `npm audit --audit-level=high` (all dependencies) and `pip-audit`, both blocking |
 | 22 | A new dependency needs a one-line justification in the PR. | PR template, review |
 | **Process** | | |
 | 23 | Conventional Commits with a scope from the closed list; the PR title is checked because it becomes the squash commit. | CI `pr-title` |
@@ -57,8 +57,7 @@ Every rule names what enforces it. A rule enforced only by review is a smell: pr
 
 ## 4. Known gaps
 
-- **Dev-only dependencies are not audited.** `npm audit` still reports findings in the test and build toolchain (vitest 0.34 / vite 5: `tinypool`, `esbuild`, `glob`, `minimatch`). They never ship; upgrade vitest and vite together, then audit without `--omit=dev`.
 - **Dependency review is advisory.** It needs the repository's dependency graph, which is currently off (Settings > Advanced Security). Enable it, then remove `continue-on-error` in `security.yml`.
-- **No frontend lint or formatter, and no Python formatter.** `tsc` and `mypy` are the only static checks beyond the layering rules.
+- **No frontend lint or formatter, and no Python formatter.** (The old ESLint dependencies and `lint` script were removed: there was never an ESLint config, so it could not run.) `tsc` and `mypy` are the only static checks beyond the layering rules.
 - **`POST /api/v1/qr/generate` cannot succeed** (a body model plus a file parameter makes FastAPI require a multipart `request` field); only `/generate-form` works.
 - **Branch protection** is not configured. Recommended: require `architecture`, `backend-test`, `frontend-test`, `e2e-test`, `pr-title` and `secrets`; squash-merge only; linear history; no force-push.
