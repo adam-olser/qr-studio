@@ -9,7 +9,7 @@ services:
       pip install -r requirements.txt
     startCommand: |
       cd backend
-      gunicorn app.main:app -w 2 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:$PORT
+      gunicorn app.main:app -w 1 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:$PORT
     healthCheckPath: /health/
     envVars:
       - key: ENV
@@ -23,7 +23,7 @@ services:
           name: qr-studio-redis
           property: connectionString
       - key: CORS_ORIGINS
-        value: "https://yourusername.github.io"
+        value: "https://adam-olser.github.io"
       - key: MAX_FILE_SIZE
         value: "5242880"
       # Per client address, all routes except /health. Must be generous: one page
@@ -55,10 +55,12 @@ services:
         value: "900"
       - key: THIRD_BLOCK_DURATION
         value: "3600"
+      # Generated once by Render. The admin API stays disabled while ADMIN_TOKEN
+      # still contains "change-this" (an old placeholder), so replace it in the dashboard.
       - key: ADMIN_TOKEN
-        value: "change-this-admin-token-in-render-dashboard"
+        generateValue: true
       - key: SECRET_KEY
-        value: "change-this-secret-key-in-render-dashboard"
+        generateValue: true
       # Webhook Lab ingest URL (secret, contains the ingest key). Set it in the dashboard; empty = off.
       - key: WEBHOOK_LAB_INGEST_URL
         sync: false

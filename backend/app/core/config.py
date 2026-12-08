@@ -10,6 +10,8 @@ class Settings(BaseSettings):
     DEBUG: bool = True
 
     # CORS
+    # Proxies in front of the app that append to X-Forwarded-For (Render, Cloud Run: 1)
+    TRUSTED_PROXY_HOPS: int = 1
     CORS_ORIGINS: str = "http://localhost:3000,http://localhost:5173,http://localhost:5174,http://localhost:8080"
 
     # Redis

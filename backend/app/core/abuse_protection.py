@@ -18,6 +18,7 @@ from starlette.responses import JSONResponse
 
 from .config import settings
 from .cache import cache_manager
+from .client_ip import client_address
 from .webhook_lab import emit
 
 logger = logging.getLogger(__name__)
@@ -497,7 +498,7 @@ async def check_abuse_protection(
     Returns:
         (is_allowed, error_response)
     """
-    client_ip = _get_client_ip(request)
+    client_ip = client_address(request)
 
     try:
         # Check rate limiting and abuse patterns
@@ -547,22 +548,6 @@ async def check_abuse_protection(
         logger.error(f"Error in abuse protection: {e}")
         # Fail open but log the error
         return True, None
-
-
-def _get_client_ip(request: Request) -> str:
-    """Get client IP address with proxy support"""
-    # Check for forwarded headers (be careful with these in production)
-    forwarded_for = request.headers.get("X-Forwarded-For")
-    if forwarded_for:
-        # Take the first IP in the chain
-        return forwarded_for.split(",")[0].strip()
-
-    real_ip = request.headers.get("X-Real-IP")
-    if real_ip:
-        return real_ip
-
-    # Fallback to direct connection IP
-    return request.client.host if request.client else "unknown"
 
 
 async def get_abuse_stats() -> Dict:
