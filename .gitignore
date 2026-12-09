@@ -107,3 +107,4 @@ temp/
 /frontend/playwright-report/
 /frontend/blob-report/
 /frontend/playwright/.cache/
+!frontend/public/presets/*.png

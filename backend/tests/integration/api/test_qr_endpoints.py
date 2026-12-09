@@ -218,17 +218,6 @@ class TestSvgFormat:
         assert "Too much data" in response.json()["message"]
 
 
-class TestPresetThumbnail:
-    def test_thumbnail_is_a_png(self, test_client: TestClient):
-        response = test_client.get("/api/v1/qr/presets/modern/thumbnail")
-        assert response.status_code == 200
-        assert response.headers["content-type"] == "image/png"
-        assert Image.open(io.BytesIO(response.content)).size == (240, 240)
-
-    def test_unknown_preset_is_400(self, test_client: TestClient):
-        assert test_client.get("/api/v1/qr/presets/nope/thumbnail").status_code == 400
-
-
 class TestQRStylesEndpoint:
     """Test QR styles API endpoint."""
 

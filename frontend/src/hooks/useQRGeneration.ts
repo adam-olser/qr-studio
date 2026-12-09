@@ -52,7 +52,6 @@ interface UseQRGenerationActions {
   // Preset management
   applyPreset: (presetName: string) => void;
   loadPresets: () => Promise<void>;
-  presetThumbnailUrl: (key: string) => string;
 
   // Logo management
   setLogoFile: (file: File | null) => void;
@@ -161,11 +160,6 @@ export function useQRGeneration(
       }
     },
     [availablePresets]
-  );
-
-  const presetThumbnailUrl = useCallback(
-    (key: string) => qrClient.presetThumbnailUrl(key),
-    []
   );
 
   const loadPresets = useCallback(async () => {
@@ -350,7 +344,6 @@ export function useQRGeneration(
     resetConfig,
     applyPreset,
     loadPresets,
-    presetThumbnailUrl,
     setLogoFile,
     clearLogo,
     generateQR,
