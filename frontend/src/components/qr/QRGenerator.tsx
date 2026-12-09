@@ -11,6 +11,7 @@ import { PayloadForm } from "./PayloadForm";
 import { LogoUpload } from "./LogoUpload";
 import { StyleControls } from "./StyleControls";
 import { scanChecks } from "../../lib/scanCheck";
+import { presetThumbnailUrl } from "../../lib/presetThumbnail";
 import {
   Download,
   RotateCcw,
@@ -46,7 +47,6 @@ export function QRGenerator() {
     resetConfig,
     applyPreset,
     loadPresets,
-    presetThumbnailUrl,
     setLogoFile,
     generateQR,
     downloadQR,

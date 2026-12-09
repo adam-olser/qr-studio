@@ -27,7 +27,7 @@ One FastAPI process family and one static single-page app. There is no database:
 | Layer | Holds | Rule |
 |---|---|---|
 | `main` | app wiring: CORS, middleware, routers, startup | composition only |
-| `api` | `qr.py` (generate, presets, thumbnails, styles, validate-url), `health.py`, `admin.py` | validate input, call one service, map the result; no rendering |
+| `api` | `qr.py` (generate, presets, styles, validate-url), `health.py`, `admin.py` | validate input, call one service, map the result; no rendering |
 | `middleware` | abuse protection (rate limits, IP blocking) | uses `core` |
 | `services` | `qr_generator.py` (PNG), `qr_svg.py` (SVG) | no web framework, no Redis; pure rendering |
 | `core` | settings, cache, validators, exceptions, error handlers, security helpers, `webhook_lab.py` (outbound events) | no imports from the layers above |
@@ -52,7 +52,7 @@ A new module style or eye option must exist in both. Scannability is verified by
 5. A `qr.generated` event with metadata only goes to Webhook Lab; failures send `qr.failed` with the exception class only.
 6. The response streams the bytes with the matching content type and filename.
 
-Presets are static. Thumbnails (`/presets/{name}/thumbnail`) are rendered once per process; the presets cache key is versioned (`qr_studio:presets:v2`) so a change to preset fields never serves stale data.
+Presets are static. Preset thumbnails are static PNGs in `frontend/public/presets/`, served by Pages (re-render with `backend/scripts/render_preset_thumbnails.py`; a test fails on drift); the presets cache key is versioned (`qr_studio:presets:v2`) so a change to preset fields never serves stale data.
 
 ### Errors
 

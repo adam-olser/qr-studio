@@ -26,7 +26,7 @@ export async function mockBackend(page: Page) {
     })
   );
 
-  await page.route("**/api/v1/qr/presets/*/thumbnail", (route) =>
+  await page.route("**/presets/*.png", (route) =>
     route.fulfill({
       status: 200,
       contentType: "image/png",

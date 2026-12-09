@@ -136,11 +136,6 @@ class QRApiClient {
     }
   }
 
-  /** Image URL for a preset's thumbnail (an <img src>, so no request logic) */
-  presetThumbnailUrl(key: string): string {
-    return `${this.baseURL}/api/v1/qr/presets/${encodeURIComponent(key)}/thumbnail`;
-  }
-
   /**
    * Get available QR styling presets
    */
