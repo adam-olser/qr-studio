@@ -18,18 +18,6 @@ export default defineConfig({
   build: {
     outDir: "dist",
     sourcemap: false,
-    rollupOptions: {
-      output: {
-        manualChunks: {
-          vendor: ["react", "react-dom"],
-          ui: [
-            "@radix-ui/react-select",
-            "@radix-ui/react-slider",
-            "@radix-ui/react-tooltip",
-          ],
-        },
-      },
-    },
   },
   base: process.env.NODE_ENV === "production" ? "/qr-studio/" : "/",
   test: {

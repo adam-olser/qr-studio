@@ -1,4 +1,4 @@
-import "@testing-library/jest-dom";
+import "@testing-library/jest-dom/vitest";
 
 // Mock matchMedia (used by the theme system-preference detection)
 Object.defineProperty(window, "matchMedia", {
