@@ -31,7 +31,7 @@ jobs:
           python-version: "3.11"
       - name: Backend layering (import-linter)
         run: |
-          pip install "$(grep -E '^import-linter==' backend/requirements.txt)"
+          pip install "$(grep -E '^import-linter==' backend/requirements-dev.txt)"
           cd backend && lint-imports
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -72,7 +72,7 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ hashFiles('backend/requirements.txt') }}
+          key: ${{ runner.os }}-pip-${{ hashFiles('backend/requirements*.txt') }}
           restore-keys: |
             ${{ runner.os }}-pip-
 
@@ -80,7 +80,7 @@ jobs:
         run: |
           cd backend
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
 
       - name: Run backend type checking
         run: |
@@ -231,19 +231,55 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
 
-  # Deploy Backend (Render.com example)
+  # Deploy Backend to Cloud Run (docs/deploy-gcp.md). Skipped until the repository
+  # variable GCP_PROJECT_ID exists; until then Render deploys from GitHub by itself.
   deploy-backend:
     needs: [architecture, backend-test, frontend-test, e2e-test]
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && vars.GCP_PROJECT_ID != ''
+    permissions:
+      contents: read
+      id-token: write # Workload Identity Federation: no stored Google credentials
+    env:
+      IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/qr-studio/backend:${{ github.sha }}
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - name: Deploy to Render
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Build and push the image
         run: |
-          echo "Backend deployment would happen here"
-          echo "Render auto-deploys from GitHub when connected"
-          echo "See Render.com documentation for webhook deployment"
-          # Render deployment is typically configured through Render's dashboard
-          # Auto-deployment from GitHub repository is the recommended approach
+          gcloud auth configure-docker "${{ vars.GCP_REGION }}-docker.pkg.dev" --quiet
+          docker build -f backend/Dockerfile.cloudrun -t "$IMAGE" backend
+          docker push "$IMAGE"
+
+      - uses: google-github-actions/deploy-cloudrun@2028e2d7d30a78c6910e0632e48dd561b064884d # v3
+        with:
+          service: qr-studio-backend
+          region: ${{ vars.GCP_REGION }}
+          image: ${{ env.IMAGE }}
+          env_vars: |
+            ENV=production
+            CORS_ORIGINS=https://adam-olser.github.io
+            REDIS_URL=
+            TRUSTED_PROXY_HOPS=1
+            RATE_LIMIT_REQUESTS=200
+            RATE_LIMIT_WINDOW=60
+            ENABLE_ABUSE_PROTECTION=true
+          secrets: |
+            ADMIN_TOKEN=qr-studio-admin-token:latest
+            SECRET_KEY=qr-studio-secret-key:latest
+            WEBHOOK_LAB_INGEST_URL=qr-studio-webhook-lab-url:latest
+          flags: >-
+            --allow-unauthenticated --cpu=1 --memory=1Gi --concurrency=8
+            --min-instances=0 --max-instances=2 --cpu-throttling --cpu-boost --timeout=60
+            --service-account=qr-studio-run@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
+
+      - name: Smoke test
+        run: |
+          url=$(gcloud run services describe qr-studio-backend --region "${{ vars.GCP_REGION }}" --format 'value(status.url)')
+          curl --fail --retry 5 --retry-delay 3 "$url/health/"

@@ -313,3 +313,11 @@ class TestStalledRedis:
             assert time.monotonic() - start < 2
         finally:
             server.close()
+
+
+class TestNoRedisConfigured:
+    async def test_an_empty_url_runs_without_a_cache(self, monkeypatch):
+        monkeypatch.setattr("app.core.cache.settings.REDIS_URL", "")
+        manager = CacheManager()
+        assert await manager.connect() is False
+        assert await manager.get("k") is None
