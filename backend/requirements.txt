@@ -1,12 +1,12 @@
 # Runtime dependencies only: what the container installs
-fastapi==0.165.2
+fastapi==0.168.3
 uvicorn[standard]==0.30.6
 gunicorn==23.0.0
-python-multipart==0.0.34
+python-multipart==0.0.36
 pillow==13.0.0
 qrcode[pil]==7.4.2
-pydantic==2.13.3
-pydantic-settings==2.11.0
+pydantic==2.14.4
+pydantic-settings==2.16.4
 redis==5.0.1
 httpx==0.28.1
 python-dotenv==1.2.4
