@@ -12,6 +12,11 @@ import io
 from .exceptions import ValidationError, FileProcessingError
 from .config import settings
 
+# The only decoders pillow may run on an uploaded logo. The declared content
+# type is the client's claim; without this a TIFF sent as image/png would be
+# decoded as TIFF.
+LOGO_FORMATS = ("PNG", "JPEG")
+
 
 def validate_url(url: str) -> Tuple[bool, Optional[str], Optional[str]]:
     """
@@ -150,7 +155,7 @@ def validate_file_upload(file_content: bytes, filename: str, content_type: str) 
 
     # Verify file is actually an image by trying to open it
     try:
-        with Image.open(io.BytesIO(file_content)) as img:
+        with Image.open(io.BytesIO(file_content), formats=LOGO_FORMATS) as img:
             # Check image dimensions
             width, height = img.size
             if width > 2048 or height > 2048:

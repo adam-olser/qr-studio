@@ -30,6 +30,7 @@ from qrcode.image.styles.moduledrawers import (
 )
 
 from ..core.exceptions import ValidationError
+from ..core.validators import LOGO_FORMATS
 from .qr_svg import render_svg
 
 EYE_SHAPES = ("square", "rounded", "circle")
@@ -209,7 +210,7 @@ class QRGeneratorService:
     def _load_logo_from_bytes(self, logo_data: bytes) -> Image.Image:
         """Load logo from bytes data"""
         logo_stream = io.BytesIO(logo_data)
-        return Image.open(logo_stream).convert("RGBA")
+        return Image.open(logo_stream, formats=LOGO_FORMATS).convert("RGBA")
 
     def _compose_with_logo(
         self, qr_img: Image.Image, logo_img: Image.Image, config: QRConfig
