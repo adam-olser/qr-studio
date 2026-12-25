@@ -209,6 +209,11 @@ class TestQRGeneratorService:
         with pytest.raises(Exception):  # Should raise PIL exception
             qr_service._load_logo_from_bytes(invalid_image_bytes)
 
+    def test_load_logo_refuses_formats_we_do_not_accept(self, qr_service, tiff_image_bytes):
+        """The renderer never runs pillow's TIFF (or other) decoders on a logo."""
+        with pytest.raises(Exception):
+            qr_service._load_logo_from_bytes(tiff_image_bytes)
+
     async def test_generate_qr_with_compression(self, qr_service, sample_qr_config):
         """Test QR generation with different compression levels."""
         compression_levels = [0, 3, 6, 9]

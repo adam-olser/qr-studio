@@ -132,6 +132,12 @@ class TestValidateFileUpload:
             validate_file_upload(sample_logo_bytes, "test.txt", "text/plain")
         assert "Invalid file type" in str(exc_info.value)
 
+    def test_tiff_labelled_as_png_is_rejected(self, tiff_image_bytes: bytes):
+        """The declared content type is the client's claim; the bytes decide."""
+        with pytest.raises(FileProcessingError) as exc_info:
+            validate_file_upload(tiff_image_bytes, "logo.png", "image/png")
+        assert "invalid image file" in str(exc_info.value).lower()
+
     def test_empty_file(self):
         """Test empty file validation."""
         with pytest.raises(FileProcessingError) as exc_info:

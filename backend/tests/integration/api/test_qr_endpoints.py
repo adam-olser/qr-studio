@@ -124,6 +124,20 @@ class TestQRGenerationEndpoints:
         error_data = response.json()
         assert "error_code" in error_data
 
+    def test_tiff_logo_labelled_as_png_is_400_not_500(
+        self, test_client: TestClient, tiff_image_bytes: bytes
+    ):
+        files = {"logo": ("logo.png", io.BytesIO(tiff_image_bytes), "image/png")}
+
+        response = test_client.post(
+            "/api/v1/qr/generate-form",
+            data={"url": "https://example.com", "size": "512"},
+            files=files,
+        )
+
+        assert response.status_code == 400
+        assert "error_code" in response.json()
+
     def test_generate_qr_large_logo_file(
         self, test_client: TestClient, large_image_bytes: bytes
     ):

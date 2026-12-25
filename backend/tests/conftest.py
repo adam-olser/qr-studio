@@ -119,6 +119,15 @@ def sample_logo_bytes() -> bytes:
 
 
 @pytest.fixture
+def tiff_image_bytes() -> bytes:
+    """A well-formed RGB TIFF: valid size and mode, but not a format we accept."""
+    img = Image.new("RGB", (100, 100), (255, 0, 0))
+    img_bytes = io.BytesIO()
+    img.save(img_bytes, format="TIFF")
+    return img_bytes.getvalue()
+
+
+@pytest.fixture
 def invalid_image_bytes() -> bytes:
     """Invalid image data for testing error cases."""
     return b"not-an-image-file"
