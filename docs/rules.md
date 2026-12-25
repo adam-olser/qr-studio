@@ -57,6 +57,7 @@ Every rule names what enforces it. A rule enforced only by review is a smell: pr
 
 ## 4. Known gaps
 
+- **`pip-audit` ignores one pillow CVE.** CVE-2026-137940 (`ImageMath` integer divide/modulo of `INT32_MIN` by `-1` crashes the process) affects every pillow release through 13.0.0 and has no fix yet. The app never calls `ImageMath`, so `security.yml` passes `--ignore-vuln CVE-2026-137940`. Bump pillow and remove the flag once a fixed release ships.
 - **Dependency review is advisory.** It needs the repository's dependency graph, which is currently off (Settings > Advanced Security). Enable it, then remove `continue-on-error` in `security.yml`.
 - **No frontend lint or formatter, and no Python formatter.** (The old ESLint dependencies and `lint` script were removed: there was never an ESLint config, so it could not run.) `tsc` and `mypy` are the only static checks beyond the layering rules.
 - **`POST /api/v1/qr/generate` cannot succeed** (a body model plus a file parameter makes FastAPI require a multipart `request` field); only `/generate-form` works.

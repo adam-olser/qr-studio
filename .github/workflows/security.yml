@@ -39,7 +39,11 @@ jobs:
       - name: pip-audit
         run: |
           pip install pip-audit
-          pip-audit -r backend/requirements-dev.txt
+          # CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9): pillow ImageMath divide/modulo
+          # crash. Every release through 13.0.0 is affected and none is fixed yet;
+          # the app never calls ImageMath. Remove when pillow ships a fix
+          # (docs/rules.md, Known gaps).
+          pip-audit -r backend/requirements-dev.txt --ignore-vuln CVE-2026-137940
 
   dependency-review:
     if: github.event_name == 'pull_request' && !github.event.repository.private
