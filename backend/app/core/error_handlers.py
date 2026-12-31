@@ -138,7 +138,8 @@ async def generic_exception_handler(request: Request, exc: Exception) -> JSONRes
         extra={
             "error_id": error_id,
             "traceback": traceback.format_exc(),
-            "request_url": str(request.url),
+            # Path only: the query string can carry the encoded text (/validate-url?url=).
+            "request_path": request.url.path,
             "request_method": request.method,
         },
     )

@@ -156,9 +156,8 @@ async def generate_qr(
         FileUploadException: Logo file validation failed
         QRGenerationException: QR code generation failed
     """
-    logger.info(
-        f"QR generation request: {request.url[:50]}{'...' if len(request.url) > 50 else ''}"
-    )
+    # Never the encoded text itself, not even a prefix.
+    logger.info(f"QR generation request: {len(request.url)} chars")
 
     try:
         # Validate and process logo file if provided
@@ -397,7 +396,7 @@ async def validate_url_endpoint(url: str) -> dict[str, Any]:
     Returns:
         Validation result with status, warnings, and suggestions
     """
-    logger.debug(f"Validating URL: {url[:100]}{'...' if len(url) > 100 else ''}")
+    logger.debug(f"Validating URL: {len(url)} chars")
 
     try:
         # Check cache first
